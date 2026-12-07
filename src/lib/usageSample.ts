@@ -31,7 +31,7 @@ const TREE: SampleDir = {
     },
     {
       name: 'バックアップ',
-      files: [['2025年度.zip', 1.1 * GB], ['2026年上期.zip', 760 * MB]],
+      files: [['2025年度.zip', 1.1 * GB], ['2026年上期.zip', 760 * MB], ['完成版.mp4', 980 * MB]],
       kids: [],
     },
     {
@@ -67,6 +67,12 @@ function allFiles(d: SampleDir, at: string): { path: string; name: string; bytes
 }
 
 let scannedAt = Date.now() - 3 * 3_600_000;
+let dupsCheckedAt: number | null = null;
+
+// Pretend these were untouched for over a year, and this is how folders changed since last time.
+const OLD = new Set(['2025年度.zip', '平面図_v1.dwg', '平面図_v2.dwg', 'viewer.msi']);
+const DELTA: Record<string, number> = { 動画素材: 1.2 * GB, バックアップ: -300 * MB, 図面: 12 * MB };
+const DUP = { bytes: 980 * MB, paths: [`${ROOT}\\動画素材\\書き出し\\完成版.mp4`, `${ROOT}\\バックアップ\\完成版.mp4`] };
 
 function view(path: string): UsageNode | null {
   const rel = path === ROOT ? [] : path.slice(ROOT.length + 1).split(sep);
@@ -91,13 +97,23 @@ function view(path: string): UsageNode | null {
     name: d === TREE ? ROOT : d.name,
     ...totals(d),
     children: d.kids
-      .map((k) => ({ name: k.name, path: path + sep + k.name, ...totals(k) }))
+      .map((k) => ({ name: k.name, path: path + sep + k.name, ...totals(k), delta: d === TREE ? (DELTA[k.name] ?? 0) : null }))
       .sort((a, b) => b.bytes - a.bytes),
     exts: [...exts.entries()].map(([e, [c, b]]) => [e, c, b] as [string, number, number]).sort((a, b) => b[2] - a[2]),
     largest: files
       .sort((a, b) => b.bytes - a.bytes)
       .slice(0, 50)
-      .map((f) => ({ ...f, modifiedAt: scannedAt - 86_400_000 })),
+      .map((f) => ({ ...f, modifiedAt: OLD.has(f.name) ? scannedAt - 400 * 86_400_000 : scannedAt - 86_400_000 })),
+    stale: files
+      .filter((f) => OLD.has(f.name))
+      .sort((a, b) => b.bytes - a.bytes)
+      .map((f) => ({ ...f, modifiedAt: scannedAt - 400 * 86_400_000 })),
+    prevScannedAt: d === TREE ? scannedAt - 30 * 86_400_000 : null,
+    delta: d === TREE ? Object.values(DELTA).reduce((a, b) => a + b, 0) : null,
+    dups: dupsCheckedAt && DUP.paths.some((p) => p.startsWith(path)) ? [DUP] : dupsCheckedAt ? [] : null,
+    dupsWasted: dupsCheckedAt && DUP.paths.some((p) => p.startsWith(path)) ? DUP.bytes : 0,
+    dupsCheckedAt,
+    dupCandidateFiles: 2,
   };
 }
 
@@ -122,6 +138,18 @@ export const sampleUsageApi = {
     }
     scannedAt = Date.now();
     return { ok: true, root, scannedAt };
+  },
+  async checkUsageDups(root: string): Promise<UsageAnalyzeResult> {
+    for (let i = 1; i <= 2; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      listeners.forEach((cb) => cb({ root, phase: 'dups', files: i, total: 2, bytes: i * 64 * 1024, dirs: 0, current: DUP.paths[i - 1] }));
+    }
+    dupsCheckedAt = Date.now();
+    listeners.forEach((cb) => cb({ root, phase: 'dups', files: 2, total: 2, bytes: 0, dirs: 0, current: '', done: true }));
+    return { ok: true, root, scannedAt };
+  },
+  async removeFromUsage(): Promise<boolean> {
+    return false; // the preview never deletes anything
   },
   async cancelUsage() {},
   async usageStatus(): Promise<UsageProgress | null> {

@@ -1,13 +1,16 @@
-import { useState } from 'react';
-import { Palette, Filter, FolderPlus, Info, Check, Folder, Plus, X, ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Palette, Filter, FolderPlus, Info, Check, Folder, Plus, X, ExternalLink, Power, Download, RefreshCw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '../components/ui';
 import { useStore } from '../storeContext';
 import { THEMES, THEME_LABELS, THEME_SUBTITLES, type ThemeName } from '../theme/tokens';
-import type { SettingsTab } from '../types';
+import type { SettingsTab, UpdateState } from '../types';
+import { useUpdateState } from '../lib/useUpdate';
+import { formatDateTime } from '../lib/format';
 
 const TABS: { key: SettingsTab; label: string; Icon: LucideIcon }[] = [
   { key: 'appearance', label: '外観', Icon: Palette },
+  { key: 'behavior', label: '動作', Icon: Power },
   { key: 'exclude', label: 'スキャン除外', Icon: Filter },
   { key: 'folders', label: '追加フォルダ', Icon: FolderPlus },
   { key: 'about', label: 'アプリ情報', Icon: Info },
@@ -75,6 +78,7 @@ export function SettingsContent() {
       {/* Content */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '24px 36px' }}>
         {settingsTab === 'appearance' && <AppearanceTab />}
+        {settingsTab === 'behavior' && <BehaviorTab />}
         {settingsTab === 'exclude' && <ExcludeTab />}
         {settingsTab === 'folders' && <FoldersTab />}
         {settingsTab === 'about' && <AboutTab />}
@@ -312,6 +316,186 @@ function FoldersTab() {
   );
 }
 
+function BehaviorTab() {
+  const api = window.localUpdater;
+  const [settings, setSettings] = useState<{ tray: boolean; autoStart: boolean } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api?.getAppSettings().then((s) => {
+      if (!cancelled) setSettings(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  const change = async (patch: { tray?: boolean; autoStart?: boolean }) => {
+    if (!api || saving) return;
+    setSaving(true);
+    try {
+      setSettings(await api.setAppSettings(patch));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 6px' }}>動作</h1>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 24px' }}>
+        ウィンドウを閉じたときの動きと、PC 起動時の自動起動を設定します。
+      </p>
+      {!api && <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>デスクトップアプリでのみ設定できます。</p>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
+        <SwitchRow
+          label="× で閉じたらタスクトレイに残す"
+          note="閉じても裏で動き続け、トレイのアイコンから再表示や最近のファイルを開けます。完全に終了するにはトレイのアイコンを右クリック →「終了」。"
+          checked={settings?.tray ?? false}
+          disabled={!settings || saving}
+          onChange={(v) => void change({ tray: v })}
+        />
+        <SwitchRow
+          label="Windows 起動時に自動で起動"
+          note={
+            settings && !settings.tray
+              ? 'サインイン時に起動します（トレイに残す設定がオフのため、ウィンドウを開いた状態で起動します）。'
+              : 'サインイン時にタスクトレイで静かに起動します。'
+          }
+          checked={settings?.autoStart ?? false}
+          disabled={!settings || saving}
+          onChange={(v) => void change({ autoStart: v })}
+        />
+      </div>
+    </>
+  );
+}
+
+function SwitchRow({
+  label,
+  note,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  note: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label
+      style={{
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 14,
+        padding: '14px 16px',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 8,
+        cursor: disabled ? 'default' : 'pointer',
+        opacity: disabled ? 0.6 : 1,
+      }}
+    >
+      <span style={{ flex: 1 }}>
+        <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>{label}</span>
+        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{note}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        style={{
+          flexShrink: 0,
+          width: 38,
+          height: 22,
+          borderRadius: 11,
+          border: 'none',
+          padding: 2,
+          background: checked ? 'var(--accent)' : 'var(--border)',
+          cursor: disabled ? 'default' : 'pointer',
+          transition: 'background var(--dur-fast) var(--ease-out)',
+          marginTop: 2,
+        }}
+      >
+        <span
+          style={{
+            display: 'block',
+            width: 18,
+            height: 18,
+            borderRadius: '50%',
+            background: 'var(--surface)',
+            transform: checked ? 'translateX(16px)' : 'translateX(0)',
+            transition: 'transform var(--dur-fast) var(--ease-out)',
+          }}
+        />
+      </button>
+    </label>
+  );
+}
+
+function updateText(u: UpdateState): string {
+  switch (u.state) {
+    case 'unsupported':
+      return '開発版のため自動更新はありません。';
+    case 'idle':
+      return '起動後しばらくすると、新しいバージョンを自動で確認します。';
+    case 'checking':
+      return '新しいバージョンを確認しています…';
+    case 'none':
+      return `最新のバージョンです（${formatDateTime(u.checkedAt)} に確認）。`;
+    case 'available':
+      return `v${u.version} が見つかりました。ダウンロードしています…`;
+    case 'downloading':
+      return `v${u.version} をダウンロード中… ${u.percent}%`;
+    case 'downloaded':
+      return `v${u.version} の準備ができました。再起動すると更新されます。`;
+    case 'error':
+      return `更新を確認できませんでした（${u.message.split('\n')[0].slice(0, 120)}）。`;
+  }
+}
+
+function UpdatePanel() {
+  const update = useUpdateState();
+  const api = window.localUpdater;
+  const busy = update.state === 'checking' || update.state === 'available' || update.state === 'downloading';
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        flexWrap: 'wrap',
+        padding: '10px 12px',
+        margin: '0 0 16px',
+        background: 'var(--bg-app)',
+        border: '1px solid var(--border)',
+        borderRadius: 6,
+        fontSize: 12,
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <span style={{ flex: 1, minWidth: 200 }}>{updateText(update)}</span>
+      {update.state === 'downloaded' ? (
+        <Button variant="primary" size="sm" Icon={Download} onClick={() => void api?.installUpdate()}>
+          再起動して更新
+        </Button>
+      ) : (
+        update.state !== 'unsupported' && (
+          <Button variant="secondary" size="sm" Icon={RefreshCw} disabled={busy} onClick={() => void api?.checkForUpdate()}>
+            更新を確認
+          </Button>
+        )
+      )}
+    </div>
+  );
+}
+
 function AboutTab() {
   return (
     <>
@@ -333,14 +517,25 @@ function AboutTab() {
           ローカルの特定フォルダをスキャンして「最近更新されたファイル」を一覧表示する
           デスクトップアプリ。Electron + React 19 で動作します。
         </p>
-        <Button
-          variant="secondary"
-          size="md"
-          Icon={ExternalLink}
-          onClick={() => window.localUpdater?.openExternal('https://github.com/taka2560-commits/drive-updater')}
-        >
-          GitHub で見る
-        </Button>
+        <UpdatePanel />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button
+            variant="secondary"
+            size="md"
+            Icon={ExternalLink}
+            onClick={() => window.localUpdater?.openExternal('https://github.com/taka2560-commits/drive-updater/releases')}
+          >
+            リリースページ
+          </Button>
+          <Button
+            variant="ghost"
+            size="md"
+            Icon={ExternalLink}
+            onClick={() => window.localUpdater?.openExternal('https://github.com/taka2560-commits/drive-updater')}
+          >
+            GitHub で見る
+          </Button>
+        </div>
       </div>
     </>
   );

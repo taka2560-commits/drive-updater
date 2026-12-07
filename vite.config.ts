@@ -28,6 +28,12 @@ export default defineConfig({
       {
         // Main process entry → dist-electron/main.js (matches package.json "main").
         entry: 'electron/main.ts',
+        vite: {
+          build: {
+            // Loaded from node_modules at run time (electron-builder ships "dependencies").
+            rolldownOptions: { external: ['electron-updater'] },
+          },
+        },
       },
       {
         entry: 'electron/preload.ts',

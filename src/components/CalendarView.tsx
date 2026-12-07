@@ -4,6 +4,7 @@ import { useStore } from '../storeContext';
 import { FileTypeBadge } from './FileTypeBadge';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { menuTargetsFor } from '../lib/selection';
+import { startFileDrag } from '../lib/drag';
 import { formatBytes, formatActivityLabel } from '../lib/format';
 import { buildSummary } from '../lib/heatmap';
 import type { FileEntry } from '../types';
@@ -286,7 +287,7 @@ export function CalendarView() {
             </div>
           ) : (
             focusFiles.map((f) => (
-              <SidePanelRow key={f.path} file={f} onSelect={() => selectOne(f.path)} onContextMenu={(e) => openMenu(e, f)} />
+              <SidePanelRow key={f.path} file={f} onSelect={() => selectOne(f.path)} onContextMenu={(e) => openMenu(e, f)} onDragStart={(e) => startFileDrag(e, f.path, selectedPaths)} />
             ))
           )}
         </div>
@@ -337,7 +338,17 @@ function MonthButton({ label, onClick, children }: { label: string; onClick: () 
   );
 }
 
-function SidePanelRow({ file, onSelect, onContextMenu }: { file: FileEntry; onSelect: () => void; onContextMenu: (e: React.MouseEvent) => void }) {
+function SidePanelRow({
+  file,
+  onSelect,
+  onContextMenu,
+  onDragStart,
+}: {
+  file: FileEntry;
+  onSelect: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
+  onDragStart: (e: React.DragEvent) => void;
+}) {
   const [hover, setHover] = useState(false);
   return (
     <div
@@ -345,6 +356,8 @@ function SidePanelRow({ file, onSelect, onContextMenu }: { file: FileEntry; onSe
       onDoubleClick={() => window.localUpdater?.openPath(file.path)}
       title="ダブルクリックで開く"
       onContextMenu={onContextMenu}
+      draggable
+      onDragStart={onDragStart}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{

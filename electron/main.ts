@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, powerMonitor } from 'electron';
 import { join, dirname, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -6,25 +6,92 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
 import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
+import { appIconPath } from './appPaths';
+import { applyAutoStart, getAppSettings, updateAppSettings, type AppSettings } from './appSettings';
+import { initUpdater } from './updater';
+import { createTray, destroyTray, hasTray, setTrayRecent, showTrayHint, type RecentItem } from './tray';
+import { registerScanCacheIpc } from './scanCache';
+import { markSearchIndexDirty, registerSearchIpc } from './searchIndex';
+import { loadWindowState, trackWindowState } from './windowState';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let win: BrowserWindow | null = null;
+// Set when the app should really exit (tray menu "終了", OS shutdown, update install).
+let quitting = false;
 
-function createWindow() {
-  // Dev: build/ is two levels up from dist-electron/. Prod: packaged resources.
-  const devIcon = join(__dirname, '../build/icon.png');
+function showWindow() {
+  if (!win) {
+    createWindow(true);
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function syncTray(s: AppSettings) {
+  if (s.tray) {
+    createTray({
+      show: showWindow,
+      openUsage: () => {
+        showWindow();
+        const wc = win?.webContents;
+        if (!wc) return;
+        if (wc.isLoading()) wc.once('did-finish-load', () => wc.send('navigate', 'usage'));
+        else wc.send('navigate', 'usage');
+      },
+      quit: () => {
+        quitting = true;
+        app.quit();
+      },
+    });
+  } else {
+    destroyTray();
+  }
+}
+
+function createWindow(show = true) {
+  const devIcon = appIconPath('png');
+  const state = loadWindowState();
   win = new BrowserWindow({
-    width: 1200,
-    height: 760,
+    x: state.x,
+    y: state.y,
+    width: state.width,
+    height: state.height,
     minWidth: 1024,
     minHeight: 640,
+    show,
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#222629',
     icon: fs.existsSync(devIcon) ? devIcon : undefined,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
     },
+  });
+  // maximize() also shows a hidden window: when starting in the tray, wait until it is shown.
+  if (state.maximized) {
+    if (show) win.maximize();
+    else win.once('show', () => win?.maximize());
+  }
+  trackWindowState(win);
+
+  // With the tray on, × hides the window instead of quitting (the tray menu really quits).
+  win.on('close', (e) => {
+    if (quitting || !getAppSettings().tray || !hasTray()) return;
+    e.preventDefault();
+    win?.hide();
+    if (!getAppSettings().trayHintShown) {
+      updateAppSettings({ trayHintShown: true });
+      showTrayHint();
+    }
+  });
+  // Windows sign-out/shutdown closes windows without 'before-quit': never block it.
+  win.on('session-end', () => {
+    quitting = true;
+  });
+  win.on('closed', () => {
+    win = null;
   });
 
   // ファイルをドロップしたときなどに、アプリ画面が別ページへ置き換わらないようにする
@@ -42,24 +109,63 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+  app.on('second-instance', showWindow);
+  app.whenReady().then(() => {
+    if (process.platform === 'win32') app.setAppUserModelId('com.example.localupdater');
+    powerMonitor.on('shutdown', () => {
+      quitting = true;
+    });
+    const settings = getAppSettings();
+    syncTray(settings);
+    // Started at sign-in: stay in the tray (only when there is a tray to come back from).
+    const hidden = process.argv.includes('--hidden') && settings.tray;
+    createWindow(!hidden);
   });
-  app.whenReady().then(createWindow);
 }
+
+app.on('before-quit', () => {
+  quitting = true;
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
-  win = null;
 });
 
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  else showWindow();
+});
+
+// 動作設定（トレイ常駐・自動起動）
+ipcMain.handle('get-app-settings', () => {
+  const { tray, autoStart } = getAppSettings();
+  return { tray, autoStart };
+});
+ipcMain.handle('set-app-settings', (_e, patch: Partial<Pick<AppSettings, 'tray' | 'autoStart'>>) => {
+  const before = getAppSettings();
+  const next = updateAppSettings({ tray: patch?.tray, autoStart: patch?.autoStart });
+  if (next.tray !== before.tray) syncTray(next);
+  if (next.autoStart !== before.autoStart) applyAutoStart(next.autoStart);
+  return { tray: next.tray, autoStart: next.autoStart };
+});
+
+// トレイの「最近更新したファイル」（renderer の一覧から上位を受け取る）
+ipcMain.on('tray-recent', (_e, items: RecentItem[]) => {
+  if (!Array.isArray(items)) return;
+  setTrayRecent(
+    items.filter((i) => i && typeof i.name === 'string' && typeof i.path === 'string').map((i) => ({ name: i.name, path: i.path })),
+  );
 });
 
 registerUsageIpc();
+registerScanCacheIpc();
+registerSearchIpc();
+initUpdater(
+  () => win,
+  () => {
+    quitting = true;
+  },
+);
 
 // デフォルトのディレクトリパスを返す
 ipcMain.handle('get-default-paths', () => ({
@@ -288,6 +394,18 @@ ipcMain.handle('read-image', async (_e, filePath: string) => {
   }
 });
 
+// 一覧からほかのアプリ（エクスプローラー・メール・CAD など）へファイルをドラッグで渡す
+let dragIcon: Electron.NativeImage | null = null;
+function getDragIcon() {
+  if (!dragIcon || dragIcon.isEmpty()) dragIcon = nativeImage.createFromPath(appIconPath('png')).resize({ width: 32, height: 32 });
+  return dragIcon;
+}
+ipcMain.on('start-drag', (e, paths: string[]) => {
+  const files = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && fs.existsSync(p));
+  if (files.length === 0) return;
+  e.sender.startDrag({ file: files[0], files, icon: getDragIcon() });
+});
+
 // ファイル監視 (Chokidar) — 複数フォルダを監視し、変更をデバウンスして通知
 let watcher: FSWatcher | null = null;
 let notifyTimer: NodeJS.Timeout | null = null;
@@ -314,6 +432,7 @@ ipcMain.on('start-watch', (_e, paths: string[]) => {
 
   watcher.on('all', (_eventName: string, filePath: string) => {
     if (basename(filePath).startsWith('.') || basename(filePath).startsWith('~$')) return;
+    markSearchIndexDirty();
     // Debounce: filesystem bursts collapse into one renderer refresh.
     if (notifyTimer) clearTimeout(notifyTimer);
     notifyTimer = setTimeout(() => {

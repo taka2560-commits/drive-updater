@@ -4,6 +4,7 @@ import { useStore } from '../storeContext';
 import { FileTypeBadge } from './FileTypeBadge';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { menuTargetsFor } from '../lib/selection';
+import { startFileDrag } from '../lib/drag';
 import { FilteredOutHint } from './FilteredOutHint';
 import { groupByTime, limitGroups } from '../lib/grouping';
 import { formatRelativeTime, isRecent } from '../lib/format';
@@ -121,6 +122,7 @@ export function FileTable() {
                 onSelect={(e) => onRowClick(e, f)}
                 onOpen={() => browseInto(f.path)}
                 onContextMenu={(e) => openMenu(e, f)}
+                onDragStart={(e) => startFileDrag(e, f.path, selectedPaths)}
                 {...editProps(f)}
               />
             ))}
@@ -142,6 +144,7 @@ export function FileTable() {
                 onSelect={(e) => onRowClick(e, f)}
                 onToggleStar={() => toggleStar(f.path)}
                 onContextMenu={(e) => openMenu(e, f)}
+                onDragStart={(e) => startFileDrag(e, f.path, selectedPaths)}
                 folderLabel={whereOf(f)}
                 {...editProps(f)}
               />
@@ -219,6 +222,7 @@ function FileRow({
   onSelect,
   onToggleStar,
   onContextMenu,
+  onDragStart,
   folderLabel,
   editing,
   onRenameCommit,
@@ -230,6 +234,7 @@ function FileRow({
   onSelect: (e: React.MouseEvent) => void;
   onToggleStar: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  onDragStart?: (e: React.DragEvent) => void;
   folderLabel: string;
   editing: boolean;
   onRenameCommit: (name: string) => void;
@@ -245,6 +250,8 @@ function FileRow({
       onClick={onSelect}
       onDoubleClick={editing ? undefined : () => window.localUpdater?.openPath(file.path)}
       onContextMenu={onContextMenu}
+      draggable={!editing}
+      onDragStart={onDragStart}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
@@ -360,6 +367,7 @@ function FolderRow({
   onSelect,
   onOpen,
   onContextMenu,
+  onDragStart,
   editing,
   onRenameCommit,
   onRenameCancel,
@@ -369,6 +377,7 @@ function FolderRow({
   onSelect: (e: React.MouseEvent) => void;
   onOpen: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  onDragStart?: (e: React.DragEvent) => void;
   editing: boolean;
   onRenameCommit: (name: string) => void;
   onRenameCancel: () => void;
@@ -382,6 +391,8 @@ function FolderRow({
       onClick={onSelect}
       onDoubleClick={editing ? undefined : onOpen}
       onContextMenu={onContextMenu}
+      draggable={!editing}
+      onDragStart={onDragStart}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{

@@ -56,7 +56,27 @@ const K = {
   recursive: 'localUpdater.recursive',
   viewMode: 'localUpdater.viewMode',
   periodFilter: 'localUpdater.periodFilter',
+  activeFolder: 'localUpdater.activeFolder',
+  screen: 'localUpdater.screen',
 } as const;
+
+/** Identifies what a cached file list was scanned with; any change makes the cache unusable. */
+function scanCacheKey(folders: { key: string; path: string }[], recursive: boolean, exclude: string[]): string {
+  return JSON.stringify([folders.map((f) => [f.key, f.path]), recursive, [...exclude].sort()]);
+}
+
+/** Cheap fingerprint of a file list: changes when files are added, removed, resized or modified. */
+function listSignature(files: FileEntry[]): string {
+  let newest = 0;
+  let bytes = 0;
+  let h = 0;
+  for (const f of files) {
+    if (f.modifiedAt > newest) newest = f.modifiedAt;
+    bytes += f.sizeBytes;
+    for (let i = 0; i < f.path.length; i++) h = (h * 31 + f.path.charCodeAt(i)) | 0;
+  }
+  return `${files.length}:${newest}:${bytes}:${h}`;
+}
 
 function migrateViewMode(): ViewMode {
   // A value saved by the current version always wins.
@@ -135,10 +155,23 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platfor
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeName>(loadSavedTheme);
-  const [screen, setScreen] = useState<Screen>('main');
+  const [screen, setScreenState] = useState<Screen>(() => {
+    // Reopen the last screen, except settings (a place you visit, not one you work in).
+    const s = loadJSON<string>(K.screen, 'main');
+    return s === 'starred' || s === 'usage' ? s : 'main';
+  });
+  const setScreen = useCallback((s: Screen) => {
+    setScreenState(s);
+    saveJSON(K.screen, s);
+  }, []);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [viewMode, setViewModeState] = useState<ViewMode>(migrateViewMode);
-  const [activeFolder, setActiveFolderState] = useState<FolderKey>('desktop');
+  const [activeFolder, setActiveFolderState] = useState<FolderKey>(() => {
+    // Reopen the last folder, unless it has been removed since.
+    const k = loadJSON<FolderKey>(K.activeFolder, 'desktop');
+    const known = [...SAMPLE_FOLDERS, ...loadCustomFolders()].some((f) => f.key === k);
+    return known ? k : 'desktop';
+  });
 
   const [folders, setFolders] = useState<FolderDef[]>(() => [
     ...SAMPLE_FOLDERS,
@@ -218,10 +251,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const activeFolderRef = useRef(activeFolder);
   const expandedRef = useRef<Set<string>>(new Set());
   const scanSeq = useRef(0);
+  // Set once a real scan has published, so a slower-loading cache never overwrites it.
+  const scanPublished = useRef(false);
+  const lastCacheSave = useRef({ key: '', sig: '', at: 0 });
   useEffect(() => { excludeRef.current = excludeKeywords; }, [excludeKeywords]);
   useEffect(() => { foldersRef.current = folders; }, [folders]);
   useEffect(() => { recursiveRef.current = recursive; }, [recursive]);
-  useEffect(() => { activeFolderRef.current = activeFolder; }, [activeFolder]);
+  useEffect(() => {
+    activeFolderRef.current = activeFolder;
+    saveJSON(K.activeFolder, activeFolder);
+  }, [activeFolder]);
 
   const clearSelection = useCallback(() => {
     setRawSelectedPath(null);
@@ -268,9 +307,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           result = mergeByPath(rootFiles, subFiles);
         }
         if (seq !== scanSeq.current) return;
+        scanPublished.current = true;
         setAllFiles(result);
         setLastScanAt(Date.now());
         setIsScanning(false);
+        // Keep the list for the next launch: right away when the settings changed, otherwise
+        // at most once a minute and only when the list itself changed.
+        const key = scanCacheKey(rootList, rec, exclude);
+        const sig = listSignature(result);
+        const last = lastCacheSave.current;
+        if (key !== last.key || (sig !== last.sig && Date.now() - last.at > 60_000)) {
+          lastCacheSave.current = { key, sig, at: Date.now() };
+          void api.saveScanCache(key, result).catch(() => {});
+        }
       })
       .catch(() => {
         if (seq !== scanSeq.current) return;
@@ -544,12 +593,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return u ? { ...f, path: u.path } : f;
       });
 
+      // Show the previous launch's list at once; the scan below replaces it when done.
+      const key = scanCacheKey(foldersRef.current, recursiveRef.current, excludeRef.current);
+      api
+        .loadScanCache(key)
+        .then((cache) => {
+          if (!cache || scanPublished.current) return;
+          setAllFiles(cache.files);
+          setLastScanAt(cache.savedAt);
+        })
+        .catch(() => {});
       doScan();
     });
 
     const unsub = api.onFilesChanged(doScan);
     return unsub;
   }, [doScan]);
+
+  // Feed the tray's "recent files" menu with the newest files across all watched folders.
+  useEffect(() => {
+    const api = getAPI();
+    if (!api) return;
+    const t = window.setTimeout(() => {
+      const recent = allFiles
+        .filter((f) => !f.isDir)
+        .sort((a, b) => b.modifiedAt - a.modifiedAt)
+        .slice(0, 10)
+        .map((f) => ({ name: f.name, path: f.path }));
+      api.setTrayRecent(recent);
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [allFiles]);
+
+  // The tray menu can ask for a screen (e.g. 容量分析).
+  useEffect(() => {
+    const api = getAPI();
+    if (!api) return;
+    return api.onNavigate((s) => {
+      if (s === 'usage' || s === 'main' || s === 'starred' || s === 'settings') setScreen(s);
+    });
+  }, [setScreen]);
 
   // Watch every root plus the sub-folder being browsed, one level deep each.
   useEffect(() => {

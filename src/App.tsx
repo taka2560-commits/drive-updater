@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StoreProvider } from './store';
 import { useStore } from './storeContext';
 import { Window } from './components/Window';
@@ -18,10 +18,13 @@ import { EmptyState } from './components/EmptyState';
 import { StarredContent } from './screens/StarredScreen';
 import { SettingsContent } from './screens/SettingsScreen';
 import { UsageContent } from './screens/UsageScreen';
+import { QuickOpen } from './components/QuickOpen';
+import { UpdateBanner } from './components/UpdateBanner';
 
 function Shell() {
   const store = useStore();
   const searchRef = useRef<HTMLInputElement>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -30,8 +33,8 @@ function Shell() {
         target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
       const mod = e.metaKey || e.ctrlKey;
 
-      // While the delete dialog is open it owns the keyboard.
-      if (store.pendingDelete) return;
+      // While the delete dialog or the quick search is open it owns the keyboard.
+      if (store.pendingDelete || quickOpen) return;
       // Keys pressed while a Japanese IME is composing belong to the IME (Enter confirms, Esc cancels).
       if (e.isComposing || e.keyCode === 229) return;
 
@@ -42,6 +45,11 @@ function Shell() {
         return;
       }
 
+      if (mod && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setQuickOpen(true);
+        return;
+      }
       if (mod && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault();
         store.setScreen('main');
@@ -127,22 +135,24 @@ function Shell() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [store]);
+  }, [store, quickOpen]);
 
   return (
     <>
       <Window title="LocalUpdater">
         <Sidebar />
         <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-app)' }}>
-          <Toolbar searchRef={searchRef} />
+          <Toolbar searchRef={searchRef} onQuickOpen={() => setQuickOpen(true)} />
           {store.screen === 'main' && <MainContent />}
           {store.screen === 'starred' && <StarredContent />}
           {store.screen === 'settings' && <SettingsContent />}
           {store.screen === 'usage' && <UsageContent />}
+          <UpdateBanner />
           <StatusBar />
         </main>
       </Window>
       <ConfirmDialog />
+      {quickOpen && <QuickOpen onClose={() => setQuickOpen(false)} />}
     </>
   );
 }

@@ -2,10 +2,28 @@ import { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useStore } from '../storeContext';
 
+/** The list views' "move to trash?" dialog (driven by the store). */
 export function ConfirmDialog() {
   const { pendingDelete, cancelDelete, confirmDelete } = useStore();
-  const open = pendingDelete !== null;
-  const count = pendingDelete?.length ?? 0;
+  if (!pendingDelete) return null;
+  return <TrashDialog paths={pendingDelete} onCancel={cancelDelete} onConfirm={confirmDelete} />;
+}
+
+/** Confirmation before moving `paths` to the OS trash. */
+export function TrashDialog({
+  paths,
+  onCancel,
+  onConfirm,
+}: {
+  paths: string[];
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const pendingDelete = paths;
+  const cancelDelete = onCancel;
+  const confirmDelete = onConfirm;
+  const open = true;
+  const count = paths.length;
 
   // Enter is deliberately not intercepted: it presses whichever button has focus
   // (the primary "move to trash" button by default, "cancel" if the user tabbed to it).
@@ -21,8 +39,6 @@ export function ConfirmDialog() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, cancelDelete]);
-
-  if (!open) return null;
 
   const name = count === 1 ? pendingDelete![0].split(/[\\/]/).pop() : null;
 

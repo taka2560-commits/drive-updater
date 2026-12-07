@@ -1,7 +1,7 @@
 {
   "name": "drive-updater",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "ローカルの最近更新されたファイルを一覧表示するデスクトップアプリ",
   "author": "taka2560-commits",
   "type": "module",
@@ -10,7 +10,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build && electron-builder",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -37,7 +39,8 @@
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12",
     "vite-plugin-electron": "^1.0.4",
-    "vite-plugin-electron-renderer": "^1.0.0"
+    "vite-plugin-electron-renderer": "^1.0.0",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.example.localupdater",
@@ -61,6 +64,30 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*"
-    ]
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "taka2560-commits",
+        "repo": "drive-updater",
+        "releaseType": "release"
+      }
+    ],
+    "nsis": {
+      "artifactName": "LocalUpdater-Setup-${version}.${ext}"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

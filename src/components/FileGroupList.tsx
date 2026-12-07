@@ -4,6 +4,7 @@ import { useStore } from '../storeContext';
 import { FileTypeBadge } from './FileTypeBadge';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { menuTargetsFor } from '../lib/selection';
+import { startFileDrag } from '../lib/drag';
 import { FilteredOutHint } from './FilteredOutHint';
 import { groupByTime, limitGroups } from '../lib/grouping';
 import { formatBytes, formatRelativeTime, isRecent } from '../lib/format';
@@ -85,6 +86,7 @@ export function FileGroupList() {
                 folderLabel={folders.find((fd) => fd.key === f.folder)?.label ?? ''}
                 onOpen={() => browseInto(f.path)}
                 onContextMenu={(e) => openMenu(e, f)}
+                onDragStart={(e) => startFileDrag(e, f.path, selectedPaths)}
               />
             ))}
           </TimelineSection>
@@ -112,6 +114,7 @@ export function FileGroupList() {
                 onSelect={() => selectOne(f.path)}
                 onToggleStar={() => toggleStar(f.path)}
                 onContextMenu={(e) => openMenu(e, f)}
+                onDragStart={(e) => startFileDrag(e, f.path, selectedPaths)}
               />
             ))}
           </TimelineSection>
@@ -221,6 +224,7 @@ function TimelineFileCard({
   onSelect,
   onToggleStar,
   onContextMenu,
+  onDragStart,
 }: {
   file: FileEntry;
   folderLabel: string;
@@ -228,6 +232,7 @@ function TimelineFileCard({
   onSelect: () => void;
   onToggleStar: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  onDragStart?: (e: React.DragEvent) => void;
 }) {
   const [hover, setHover] = useState(false);
   const recent = isRecent(file.modifiedAt);
@@ -237,6 +242,8 @@ function TimelineFileCard({
       onClick={onSelect}
       onDoubleClick={() => window.localUpdater?.openPath(file.path)}
       onContextMenu={onContextMenu}
+      draggable
+      onDragStart={onDragStart}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       title="ダブルクリックで開く"
@@ -337,17 +344,21 @@ function FolderCard({
   folderLabel,
   onOpen,
   onContextMenu,
+  onDragStart,
 }: {
   file: FileEntry;
   folderLabel: string;
   onOpen: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
+  onDragStart?: (e: React.DragEvent) => void;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <article
       onClick={onOpen}
       onContextMenu={onContextMenu}
+      draggable
+      onDragStart={onDragStart}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{

@@ -1,5 +1,5 @@
 import { type RefObject, useState } from 'react';
-import { List, Clock, CalendarRange, Search, RefreshCw, Settings, X } from 'lucide-react';
+import { List, Clock, CalendarRange, Search, RefreshCw, Settings, X, FileSearch } from 'lucide-react';
 import { useStore } from '../storeContext';
 import type { ViewMode } from '../types';
 
@@ -9,7 +9,13 @@ const VIEWS: { value: ViewMode; label: string; Icon: typeof List }[] = [
   { value: 'calendar', label: 'カレンダー', Icon: CalendarRange },
 ];
 
-export function Toolbar({ searchRef }: { searchRef: RefObject<HTMLInputElement | null> }) {
+export function Toolbar({
+  searchRef,
+  onQuickOpen,
+}: {
+  searchRef: RefObject<HTMLInputElement | null>;
+  onQuickOpen: () => void;
+}) {
   const { viewMode, setViewMode, searchQuery, setSearchQuery, rescan, isScanning, setScreen, screen } = useStore();
 
   return (
@@ -141,6 +147,7 @@ export function Toolbar({ searchRef }: { searchRef: RefObject<HTMLInputElement |
             </button>
           )}
         </div>
+        <ToolbarButton Icon={FileSearch} title="すべての階層から探す (Ctrl+K)" onClick={onQuickOpen} />
         <ToolbarButton
           Icon={RefreshCw}
           title="再スキャン"

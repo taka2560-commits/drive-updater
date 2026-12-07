@@ -128,3 +128,14 @@ export interface QuickSearchResult {
   results: QuickSearchHit[];
   indexing: boolean; // the index is still being built; results may be incomplete
 }
+
+/** Auto-update status (mirrors electron/updater.ts). */
+export type UpdateState =
+  | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'none'; checkedAt: number }
+  | { state: 'available'; version: string }
+  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'downloaded'; version: string }
+  | { state: 'error'; message: string }
+  | { state: 'unsupported' };

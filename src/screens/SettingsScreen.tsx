@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Palette, Filter, FolderPlus, Info, Check, Folder, Plus, X, ExternalLink, Power } from 'lucide-react';
+import { Palette, Filter, FolderPlus, Info, Check, Folder, Plus, X, ExternalLink, Power, Download, RefreshCw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '../components/ui';
 import { useStore } from '../storeContext';
 import { THEMES, THEME_LABELS, THEME_SUBTITLES, type ThemeName } from '../theme/tokens';
-import type { SettingsTab } from '../types';
+import type { SettingsTab, UpdateState } from '../types';
+import { useUpdateState } from '../lib/useUpdate';
+import { formatDateTime } from '../lib/format';
 
 const TABS: { key: SettingsTab; label: string; Icon: LucideIcon }[] = [
   { key: 'appearance', label: '外観', Icon: Palette },
@@ -437,6 +439,63 @@ function SwitchRow({
   );
 }
 
+function updateText(u: UpdateState): string {
+  switch (u.state) {
+    case 'unsupported':
+      return '開発版のため自動更新はありません。';
+    case 'idle':
+      return '起動後しばらくすると、新しいバージョンを自動で確認します。';
+    case 'checking':
+      return '新しいバージョンを確認しています…';
+    case 'none':
+      return `最新のバージョンです（${formatDateTime(u.checkedAt)} に確認）。`;
+    case 'available':
+      return `v${u.version} が見つかりました。ダウンロードしています…`;
+    case 'downloading':
+      return `v${u.version} をダウンロード中… ${u.percent}%`;
+    case 'downloaded':
+      return `v${u.version} の準備ができました。再起動すると更新されます。`;
+    case 'error':
+      return `更新を確認できませんでした（${u.message.split('\n')[0].slice(0, 120)}）。`;
+  }
+}
+
+function UpdatePanel() {
+  const update = useUpdateState();
+  const api = window.localUpdater;
+  const busy = update.state === 'checking' || update.state === 'available' || update.state === 'downloading';
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        flexWrap: 'wrap',
+        padding: '10px 12px',
+        margin: '0 0 16px',
+        background: 'var(--bg-app)',
+        border: '1px solid var(--border)',
+        borderRadius: 6,
+        fontSize: 12,
+        color: 'var(--text-secondary)',
+      }}
+    >
+      <span style={{ flex: 1, minWidth: 200 }}>{updateText(update)}</span>
+      {update.state === 'downloaded' ? (
+        <Button variant="primary" size="sm" Icon={Download} onClick={() => void api?.installUpdate()}>
+          再起動して更新
+        </Button>
+      ) : (
+        update.state !== 'unsupported' && (
+          <Button variant="secondary" size="sm" Icon={RefreshCw} disabled={busy} onClick={() => void api?.checkForUpdate()}>
+            更新を確認
+          </Button>
+        )
+      )}
+    </div>
+  );
+}
+
 function AboutTab() {
   return (
     <>
@@ -458,14 +517,25 @@ function AboutTab() {
           ローカルの特定フォルダをスキャンして「最近更新されたファイル」を一覧表示する
           デスクトップアプリ。Electron + React 19 で動作します。
         </p>
-        <Button
-          variant="secondary"
-          size="md"
-          Icon={ExternalLink}
-          onClick={() => window.localUpdater?.openExternal('https://github.com/taka2560-commits/drive-updater')}
-        >
-          GitHub で見る
-        </Button>
+        <UpdatePanel />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button
+            variant="secondary"
+            size="md"
+            Icon={ExternalLink}
+            onClick={() => window.localUpdater?.openExternal('https://github.com/taka2560-commits/drive-updater/releases')}
+          >
+            リリースページ
+          </Button>
+          <Button
+            variant="ghost"
+            size="md"
+            Icon={ExternalLink}
+            onClick={() => window.localUpdater?.openExternal('https://github.com/taka2560-commits/drive-updater')}
+          >
+            GitHub で見る
+          </Button>
+        </div>
       </div>
     </>
   );

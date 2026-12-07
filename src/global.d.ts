@@ -25,6 +25,10 @@ interface LocalUpdaterAPI {
   setAppSettings: (patch: { tray?: boolean; autoStart?: boolean }) => Promise<{ tray: boolean; autoStart: boolean }>;
   setTrayRecent: (items: { name: string; path: string }[]) => void;
   onNavigate: (cb: (screen: string) => void) => () => void;
+  getUpdateStatus: () => Promise<import('./types').UpdateState>;
+  checkForUpdate: () => Promise<import('./types').UpdateState>;
+  installUpdate: () => Promise<boolean>;
+  onUpdateStatus: (cb: (s: import('./types').UpdateState) => void) => () => void;
   analyzeUsage: (root: string) => Promise<import('./types').UsageAnalyzeResult>;
   checkUsageDups: (root: string) => Promise<import('./types').UsageAnalyzeResult>;
   removeFromUsage: (root: string, path: string, isDir: boolean, bytes: number) => Promise<boolean>;

@@ -8,6 +8,7 @@ import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
 import { appIconPath } from './appPaths';
 import { applyAutoStart, getAppSettings, updateAppSettings, type AppSettings } from './appSettings';
+import { initUpdater } from './updater';
 import { createTray, destroyTray, hasTray, setTrayRecent, showTrayHint, type RecentItem } from './tray';
 import { registerScanCacheIpc } from './scanCache';
 import { markSearchIndexDirty, registerSearchIpc } from './searchIndex';
@@ -148,6 +149,12 @@ ipcMain.on('tray-recent', (_e, items: RecentItem[]) => {
 registerUsageIpc();
 registerScanCacheIpc();
 registerSearchIpc();
+initUpdater(
+  () => win,
+  () => {
+    quitting = true;
+  },
+);
 
 // デフォルトのディレクトリパスを返す
 ipcMain.handle('get-default-paths', () => ({

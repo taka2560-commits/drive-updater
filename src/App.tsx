@@ -19,6 +19,7 @@ import { StarredContent } from './screens/StarredScreen';
 import { SettingsContent } from './screens/SettingsScreen';
 import { UsageContent } from './screens/UsageScreen';
 import { QuickOpen } from './components/QuickOpen';
+import { UpdateBanner } from './components/UpdateBanner';
 
 function Shell() {
   const store = useStore();
@@ -146,6 +147,7 @@ function Shell() {
           {store.screen === 'starred' && <StarredContent />}
           {store.screen === 'settings' && <SettingsContent />}
           {store.screen === 'usage' && <UsageContent />}
+          <UpdateBanner />
           <StatusBar />
         </main>
       </Window>

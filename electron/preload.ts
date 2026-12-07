@@ -32,6 +32,14 @@ contextBridge.exposeInMainWorld('localUpdater', {
     ipcRenderer.on('navigate', listener);
     return () => ipcRenderer.off('navigate', listener);
   },
+  getUpdateStatus: () => ipcRenderer.invoke('update-status'),
+  checkForUpdate: () => ipcRenderer.invoke('update-check'),
+  installUpdate: () => ipcRenderer.invoke('update-install'),
+  onUpdateStatus: (cb: (s: unknown) => void) => {
+    const listener = (_e: unknown, s: unknown) => cb(s);
+    ipcRenderer.on('update-status', listener);
+    return () => ipcRenderer.off('update-status', listener);
+  },
   analyzeUsage: (root: string) => ipcRenderer.invoke('usage-analyze', root),
   checkUsageDups: (root: string) => ipcRenderer.invoke('usage-dups', root),
   removeFromUsage: (root: string, path: string, isDir: boolean, bytes: number) =>

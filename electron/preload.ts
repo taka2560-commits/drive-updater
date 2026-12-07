@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('localUpdater', {
     ipcRenderer.invoke('rename-item', oldPath, newName),
   startWatch: (paths: string[], recursive: boolean) =>
     ipcRenderer.send('start-watch', paths, recursive),
+  quickSearch: (query: string, roots: string[], exclude: string[]) =>
+    ipcRenderer.invoke('quick-search', query, roots, exclude),
   analyzeUsage: (root: string) => ipcRenderer.invoke('usage-analyze', root),
   cancelUsage: () => ipcRenderer.invoke('usage-cancel'),
   usageStatus: () => ipcRenderer.invoke('usage-status'),

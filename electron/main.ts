@@ -7,6 +7,7 @@ import { watch, type FSWatcher } from 'chokidar';
 import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
 import { registerScanCacheIpc } from './scanCache';
+import { markSearchIndexDirty, registerSearchIpc } from './searchIndex';
 import { loadWindowState, trackWindowState } from './windowState';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -68,6 +69,7 @@ app.on('activate', () => {
 
 registerUsageIpc();
 registerScanCacheIpc();
+registerSearchIpc();
 
 // デフォルトのディレクトリパスを返す
 ipcMain.handle('get-default-paths', () => ({
@@ -322,6 +324,7 @@ ipcMain.on('start-watch', (_e, paths: string[]) => {
 
   watcher.on('all', (_eventName: string, filePath: string) => {
     if (basename(filePath).startsWith('.') || basename(filePath).startsWith('~$')) return;
+    markSearchIndexDirty();
     // Debounce: filesystem bursts collapse into one renderer refresh.
     if (notifyTimer) clearTimeout(notifyTimer);
     notifyTimer = setTimeout(() => {

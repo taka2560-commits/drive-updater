@@ -92,3 +92,17 @@ export type UsageAnalyzeResult =
   | { canceled: true }
   | { error: string };
 export type SettingsTab = 'appearance' | 'exclude' | 'folders' | 'about';
+
+export interface QuickSearchHit {
+  path: string;
+  name: string;
+  modifiedAt: number;
+  sizeBytes: number;
+  isDir: boolean;
+  ranges: [number, number][]; // matched [start, end) in name
+}
+
+export interface QuickSearchResult {
+  results: QuickSearchHit[];
+  indexing: boolean; // the index is still being built; results may be incomplete
+}

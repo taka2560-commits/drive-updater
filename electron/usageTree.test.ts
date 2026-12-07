@@ -19,10 +19,13 @@ import {
   wastedBytes,
   type Node,
 } from './usageTree';
+import path from 'node:path';
 
-// POSIX paths: the tests run on Linux CI (the code uses node:path, so Windows uses \ the same way).
+// Paths go through path.resolve so the tests match node:path on every OS (\ on Windows).
+const p = (s: string) => path.resolve(s);
+
 function sample(): Node {
-  const root = newNode('/r');
+  const root = newNode(p('/r'));
   const a = newNode('a');
   const b = newNode('b');
   const deep = newNode('deep');
@@ -51,12 +54,12 @@ describe('usage tree', () => {
 
   it('finds nodes by path and rejects paths outside the root', () => {
     const t = sample();
-    expect(segmentsBelow('/r', '/r')).toEqual([]);
-    expect(segmentsBelow('/r', '/r/b/deep')).toEqual(['b', 'deep']);
-    expect(segmentsBelow('/r', '/other')).toBeNull();
-    expect(findNode(t, '/r', '/r/b/deep')?.bytes).toBe(300);
-    expect(findNode(t, '/r', '/r/missing')).toBeNull();
-    expect(nodeChain(t, '/r', '/r/b/deep')?.map((n) => n.name)).toEqual(['/r', 'b', 'deep']);
+    expect(segmentsBelow(p('/r'), p('/r'))).toEqual([]);
+    expect(segmentsBelow(p('/r'), p('/r/b/deep'))).toEqual(['b', 'deep']);
+    expect(segmentsBelow(p('/r'), p('/other'))).toBeNull();
+    expect(findNode(t, p('/r'), p('/r/b/deep'))?.bytes).toBe(300);
+    expect(findNode(t, p('/r'), p('/r/missing'))).toBeNull();
+    expect(nodeChain(t, p('/r'), p('/r/b/deep'))?.map((n) => n.name)).toEqual([p('/r'), 'b', 'deep']);
   });
 
   it('aggregates extensions over a subtree', () => {
@@ -68,20 +71,20 @@ describe('usage tree', () => {
   });
 
   it('isUnder does not match folders that only share a prefix', () => {
-    expect(isUnder('/r/a', '/r/a/x')).toBe(true);
-    expect(isUnder('/r/a', '/r/a')).toBe(true);
-    expect(isUnder('/r/a', '/r/ab/x')).toBe(false);
+    expect(isUnder(p('/r/a'), p('/r/a/x'))).toBe(true);
+    expect(isUnder(p('/r/a'), p('/r/a'))).toBe(true);
+    expect(isUnder(p('/r/a'), p('/r/ab/x'))).toBe(false);
     expect(isUnder('/', '/x')).toBe(true);
   });
 
   it('filesUnder filters, sorts and limits', () => {
     const list = [
-      { path: '/r/a/1', bytes: 5, modifiedAt: 0 },
-      { path: '/r/b/2', bytes: 9, modifiedAt: 0 },
-      { path: '/r/a/3', bytes: 7, modifiedAt: 0 },
+      { path: p('/r/a/1'), bytes: 5, modifiedAt: 0 },
+      { path: p('/r/b/2'), bytes: 9, modifiedAt: 0 },
+      { path: p('/r/a/3'), bytes: 7, modifiedAt: 0 },
     ];
-    expect(filesUnder(list, '/r/a', 10).map((f) => f.name)).toEqual(['3', '1']);
-    expect(filesUnder(list, '/r', 1).map((f) => f.name)).toEqual(['2']);
+    expect(filesUnder(list, p('/r/a'), 10).map((f) => f.name)).toEqual(['3', '1']);
+    expect(filesUnder(list, p('/r'), 1).map((f) => f.name)).toEqual(['2']);
   });
 });
 
@@ -98,15 +101,15 @@ describe('duplicates', () => {
   it('keeps only same-size groups and ranks by wasted space under a folder', () => {
     const groups = sameSizeGroups(
       new Map([
-        [10, ['/r/a/1', '/r/b/1', '/r/b/2']],
-        [50, ['/r/b/x', '/r/b/y']],
-        [99, ['/r/a/only']],
+        [10, [p('/r/a/1'), p('/r/b/1'), p('/r/b/2')]],
+        [50, [p('/r/b/x'), p('/r/b/y')]],
+        [99, [p('/r/a/only')]],
       ]),
     );
     expect(groups).toHaveLength(2);
     expect(wastedBytes(groups[0])).toBe(20);
-    expect(dupsUnder(groups, '/r', 10).map((g) => g.bytes)).toEqual([50, 10]);
-    expect(dupsUnder(groups, '/r/a', 10).map((g) => g.bytes)).toEqual([10]);
+    expect(dupsUnder(groups, p('/r'), 10).map((g) => g.bytes)).toEqual([50, 10]);
+    expect(dupsUnder(groups, p('/r/a'), 10).map((g) => g.bytes)).toEqual([10]);
   });
 });
 
@@ -114,28 +117,28 @@ describe('removePath', () => {
   const setup = () => {
     const tree = sample();
     return {
-      root: '/r',
+      root: p('/r'),
       tree,
       largest: [
-        { path: '/r/a/movie.mp4', bytes: 1000, modifiedAt: 0 },
-        { path: '/r/b/deep/x.zip', bytes: 100, modifiedAt: 0 },
+        { path: p('/r/a/movie.mp4'), bytes: 1000, modifiedAt: 0 },
+        { path: p('/r/b/deep/x.zip'), bytes: 100, modifiedAt: 0 },
       ],
-      stale: [{ path: '/r/b/deep/x.zip', bytes: 100, modifiedAt: 0 }],
-      dups: [{ bytes: 100, paths: ['/r/b/deep/x.zip', '/r/a/x.zip'] }],
+      stale: [{ path: p('/r/b/deep/x.zip'), bytes: 100, modifiedAt: 0 }],
+      dups: [{ bytes: 100, paths: [p('/r/b/deep/x.zip'), p('/r/a/x.zip')] }],
     };
   };
 
   it('removes a file and fixes totals up to the root', () => {
     const a = setup();
-    expect(removePath(a, '/r/a/movie.mp4', false, 1000, 'mp4')).toBe(true);
+    expect(removePath(a, p('/r/a/movie.mp4'), false, 1000, 'mp4')).toBe(true);
     expect([a.tree.bytes, a.tree.files]).toEqual([315, 6]);
     expect(a.tree.kids[0].own.mp4).toBeUndefined();
-    expect(a.largest.map((f) => f.path)).toEqual(['/r/b/deep/x.zip']);
+    expect(a.largest.map((f) => f.path)).toEqual([p('/r/b/deep/x.zip')]);
   });
 
   it('removes a folder with everything below it from the lists and duplicate groups', () => {
     const a = setup();
-    expect(removePath(a, '/r/b', true, 0, '')).toBe(true);
+    expect(removePath(a, p('/r/b'), true, 0, '')).toBe(true);
     expect([a.tree.bytes, a.tree.files, a.tree.dirs]).toEqual([1015, 4, 1]);
     expect(a.largest).toHaveLength(1);
     expect(a.stale).toHaveLength(0);
@@ -144,8 +147,8 @@ describe('removePath', () => {
 
   it('reports unknown paths', () => {
     const a = setup();
-    expect(removePath(a, '/r/zzz/file.txt', false, 1, 'txt')).toBe(false);
-    expect(removePath(a, '/r/a/none.pdf', false, 1, 'pdf')).toBe(false);
+    expect(removePath(a, p('/r/zzz/file.txt'), false, 1, 'txt')).toBe(false);
+    expect(removePath(a, p('/r/a/none.pdf'), false, 1, 'pdf')).toBe(false);
   });
 });
 

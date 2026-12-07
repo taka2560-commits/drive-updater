@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('localUpdater', {
   ) => ipcRenderer.invoke('scan-folders', folders, recursive, excludeKeywords),
   readImage: (path: string) => ipcRenderer.invoke('read-image', path),
   readText: (path: string) => ipcRenderer.invoke('read-text', path),
+  loadScanCache: (key: string) => ipcRenderer.invoke('scan-cache-load', key),
+  saveScanCache: (key: string, files: unknown[]) => ipcRenderer.invoke('scan-cache-save', key, files),
   statPaths: (paths: string[]) => ipcRenderer.invoke('stat-paths', paths),
   trashItem: (path: string) => ipcRenderer.invoke('trash-item', path),
   renameItem: (oldPath: string, newName: string) =>

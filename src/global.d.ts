@@ -13,6 +13,8 @@ interface LocalUpdaterAPI {
   ) => Promise<import('./types').FileEntry[]>;
   readImage: (path: string) => Promise<string | null>;
   readText: (path: string) => Promise<string | null>;
+  loadScanCache: (key: string) => Promise<{ savedAt: number; files: import('./types').FileEntry[] } | null>;
+  saveScanCache: (key: string, files: import('./types').FileEntry[]) => Promise<void>;
   statPaths: (paths: string[]) => Promise<import('./types').FileEntry[]>;
   trashItem: (path: string) => Promise<boolean>;
   renameItem: (oldPath: string, newName: string) => Promise<string | null>;

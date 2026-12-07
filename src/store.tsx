@@ -56,7 +56,14 @@ const K = {
   recursive: 'localUpdater.recursive',
   viewMode: 'localUpdater.viewMode',
   periodFilter: 'localUpdater.periodFilter',
+  activeFolder: 'localUpdater.activeFolder',
+  screen: 'localUpdater.screen',
 } as const;
+
+/** Identifies what a cached file list was scanned with; any change makes the cache unusable. */
+function scanCacheKey(folders: { key: string; path: string }[], recursive: boolean, exclude: string[]): string {
+  return JSON.stringify([folders.map((f) => [f.key, f.path]), recursive, [...exclude].sort()]);
+}
 
 function migrateViewMode(): ViewMode {
   // A value saved by the current version always wins.
@@ -135,10 +142,23 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platfor
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeName>(loadSavedTheme);
-  const [screen, setScreen] = useState<Screen>('main');
+  const [screen, setScreenState] = useState<Screen>(() => {
+    // Reopen the last screen, except settings (a place you visit, not one you work in).
+    const s = loadJSON<string>(K.screen, 'main');
+    return s === 'starred' || s === 'usage' ? s : 'main';
+  });
+  const setScreen = useCallback((s: Screen) => {
+    setScreenState(s);
+    saveJSON(K.screen, s);
+  }, []);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [viewMode, setViewModeState] = useState<ViewMode>(migrateViewMode);
-  const [activeFolder, setActiveFolderState] = useState<FolderKey>('desktop');
+  const [activeFolder, setActiveFolderState] = useState<FolderKey>(() => {
+    // Reopen the last folder, unless it has been removed since.
+    const k = loadJSON<FolderKey>(K.activeFolder, 'desktop');
+    const known = [...SAMPLE_FOLDERS, ...loadCustomFolders()].some((f) => f.key === k);
+    return known ? k : 'desktop';
+  });
 
   const [folders, setFolders] = useState<FolderDef[]>(() => [
     ...SAMPLE_FOLDERS,
@@ -218,10 +238,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const activeFolderRef = useRef(activeFolder);
   const expandedRef = useRef<Set<string>>(new Set());
   const scanSeq = useRef(0);
+  // Set once a real scan has published, so a slower-loading cache never overwrites it.
+  const scanPublished = useRef(false);
+  const lastCacheSave = useRef(0);
   useEffect(() => { excludeRef.current = excludeKeywords; }, [excludeKeywords]);
   useEffect(() => { foldersRef.current = folders; }, [folders]);
   useEffect(() => { recursiveRef.current = recursive; }, [recursive]);
-  useEffect(() => { activeFolderRef.current = activeFolder; }, [activeFolder]);
+  useEffect(() => {
+    activeFolderRef.current = activeFolder;
+    saveJSON(K.activeFolder, activeFolder);
+  }, [activeFolder]);
 
   const clearSelection = useCallback(() => {
     setRawSelectedPath(null);
@@ -268,9 +294,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           result = mergeByPath(rootFiles, subFiles);
         }
         if (seq !== scanSeq.current) return;
+        scanPublished.current = true;
         setAllFiles(result);
         setLastScanAt(Date.now());
         setIsScanning(false);
+        // Keep the list for the next launch (not on every 30 s refresh).
+        if (Date.now() - lastCacheSave.current > 60_000) {
+          lastCacheSave.current = Date.now();
+          void api.saveScanCache(scanCacheKey(rootList, rec, exclude), result).catch(() => {});
+        }
       })
       .catch(() => {
         if (seq !== scanSeq.current) return;
@@ -544,6 +576,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return u ? { ...f, path: u.path } : f;
       });
 
+      // Show the previous launch's list at once; the scan below replaces it when done.
+      const key = scanCacheKey(foldersRef.current, recursiveRef.current, excludeRef.current);
+      api
+        .loadScanCache(key)
+        .then((cache) => {
+          if (!cache || scanPublished.current) return;
+          setAllFiles(cache.files);
+          setLastScanAt(cache.savedAt);
+        })
+        .catch(() => {});
       doScan();
     });
 

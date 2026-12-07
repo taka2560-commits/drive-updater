@@ -6,6 +6,8 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
 import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
+import { registerScanCacheIpc } from './scanCache';
+import { loadWindowState, trackWindowState } from './windowState';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -14,9 +16,12 @@ let win: BrowserWindow | null = null;
 function createWindow() {
   // Dev: build/ is two levels up from dist-electron/. Prod: packaged resources.
   const devIcon = join(__dirname, '../build/icon.png');
+  const state = loadWindowState();
   win = new BrowserWindow({
-    width: 1200,
-    height: 760,
+    x: state.x,
+    y: state.y,
+    width: state.width,
+    height: state.height,
     minWidth: 1024,
     minHeight: 640,
     titleBarStyle: 'hiddenInset',
@@ -26,6 +31,8 @@ function createWindow() {
       preload: join(__dirname, 'preload.cjs'),
     },
   });
+  if (state.maximized) win.maximize();
+  trackWindowState(win);
 
   // ファイルをドロップしたときなどに、アプリ画面が別ページへ置き換わらないようにする
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -60,6 +67,7 @@ app.on('activate', () => {
 });
 
 registerUsageIpc();
+registerScanCacheIpc();
 
 // デフォルトのディレクトリパスを返す
 ipcMain.handle('get-default-paths', () => ({

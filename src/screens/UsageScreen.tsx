@@ -327,14 +327,17 @@ export function UsageContent() {
           state={{ x: menu.x, y: menu.y, file: menu.target }}
           onClose={() => setMenu(null)}
           onOpenFolder={() => setPath(menu.target.path)}
-          onDelete={() => {
-            if (!window.localUpdater) return;
-            if (isRunningHere) {
-              setError('分析中はゴミ箱に移動できません。終わってからお試しください');
-              return;
-            }
-            setTrash(menu.target);
-          }}
+          onDelete={
+            window.localUpdater
+              ? () => {
+                  if (isRunningHere) {
+                    setError('分析中はゴミ箱に移動できません。終わってからお試しください');
+                    return;
+                  }
+                  setTrash(menu.target);
+                }
+              : undefined
+          }
         />
       )}
       {trash && <TrashDialog paths={[trash.path]} onCancel={() => setTrash(null)} onConfirm={() => void confirmTrash()} />}

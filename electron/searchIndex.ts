@@ -30,6 +30,7 @@ export function markSearchIndexDirty() {
 async function fill(b: Build, roots: string[], exclude: Set<string>) {
   const limit = createLimiter(32);
   const queue = [...roots];
+  let head = 0; // read position: shift() would make a big walk quadratic
   const visit = async (dir: string) => {
     let entries: fs.Dirent[];
     try {
@@ -68,15 +69,15 @@ async function fill(b: Build, roots: string[], exclude: Set<string>) {
   await new Promise<void>((resolve) => {
     let active = 0;
     const pump = () => {
-      while (!b.canceled && active < DIR_WORKERS && queue.length > 0) {
-        const dir = queue.shift()!; // breadth-first: shallow (usually more relevant) files come first
+      while (!b.canceled && active < DIR_WORKERS && head < queue.length) {
+        const dir = queue[head++]; // breadth-first: shallow (usually more relevant) files come first
         active++;
         visit(dir).finally(() => {
           active--;
           pump();
         });
       }
-      if (active === 0 && (queue.length === 0 || b.canceled)) resolve();
+      if (active === 0 && (head >= queue.length || b.canceled)) resolve();
     };
     pump();
   });

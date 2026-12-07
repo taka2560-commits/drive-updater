@@ -40,7 +40,8 @@ export function ContextMenu({
   onOpenFolder: () => void;
   onToggleStar?: () => void;
   onRename?: () => void;
-  onDelete: () => void;
+  /** Omit where nothing can be deleted (e.g. the browser preview). */
+  onDelete?: () => void;
 }) {
   const { x, y, file } = state;
 
@@ -104,16 +105,18 @@ export function ContextMenu({
         <MenuItem Icon={Star} label={starred ? 'スターを外す' : 'スターをつける'} onClick={() => { onToggleStar(); onClose(); }} />
       )}
       <MenuItem Icon={Copy} label="パスをコピー" onClick={() => { navigator.clipboard?.writeText(file.path).catch(() => {}); onClose(); }} />
-      <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+      {(onRename || onDelete) && <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />}
       {count === 1 && onRename && (
         <MenuItem Icon={Pencil} label="名前を変更" onClick={() => { onRename(); onClose(); }} />
       )}
-      <MenuItem
-        Icon={Trash2}
-        label={count > 1 ? `選択中の ${count} 件をゴミ箱に移動` : 'ゴミ箱に移動'}
-        danger
-        onClick={() => { onDelete(); onClose(); }}
-      />
+      {onDelete && (
+        <MenuItem
+          Icon={Trash2}
+          label={count > 1 ? `選択中の ${count} 件をゴミ箱に移動` : 'ゴミ箱に移動'}
+          danger
+          onClick={() => { onDelete(); onClose(); }}
+        />
+      )}
     </div>
   );
 }

@@ -245,7 +245,11 @@ async function findDuplicates(candidates: DupGroup[], job: Job): Promise<DupGrou
           ),
         )
       ).filter((p): p is string => p !== null);
-      if (stillSame.length < 2 || job.canceled) return;
+      job.files += g.paths.length - stillSame.length; // changed/removed since the scan: counted as done
+      if (stillSame.length < 2 || job.canceled) {
+        job.files += stillSame.length;
+        return;
+      }
       for (const headGroup of await splitByHash(stillSame, job, run, HEAD_BYTES)) {
         if (g.bytes <= HEAD_BYTES) {
           out.push({ bytes: g.bytes, paths: headGroup });

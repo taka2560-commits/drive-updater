@@ -3,15 +3,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
+let tmpSeq = 0;
+
 export async function writeGzipJson(file: string, value: unknown): Promise<void> {
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   const body = await new Promise<Buffer>((res, rej) =>
     zlib.gzip(JSON.stringify(value), (err, out) => (err ? rej(err) : res(out))),
   );
   // Write then rename, so a crash mid-write never leaves a half file behind.
-  const tmp = `${file}.tmp`;
+  // Unique per call, so two saves of the same file never write into one temp file.
+  const tmp = `${file}.${process.pid}.${++tmpSeq}.tmp`;
   await fs.promises.writeFile(tmp, body);
-  await fs.promises.rename(tmp, file);
+  try {
+    await fs.promises.rename(tmp, file);
+  } catch (e) {
+    await fs.promises.rm(tmp, { force: true });
+    throw e;
+  }
 }
 
 export async function readGzipJson<T>(file: string): Promise<T | null> {

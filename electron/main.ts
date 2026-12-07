@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, nativeImage, powerMonitor } from 'electron';
 import { join, dirname, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -69,7 +69,11 @@ function createWindow(show = true) {
       preload: join(__dirname, 'preload.cjs'),
     },
   });
-  if (state.maximized) win.maximize();
+  // maximize() also shows a hidden window: when starting in the tray, wait until it is shown.
+  if (state.maximized) {
+    if (show) win.maximize();
+    else win.once('show', () => win?.maximize());
+  }
   trackWindowState(win);
 
   // With the tray on, × hides the window instead of quitting (the tray menu really quits).
@@ -81,6 +85,10 @@ function createWindow(show = true) {
       updateAppSettings({ trayHintShown: true });
       showTrayHint();
     }
+  });
+  // Windows sign-out/shutdown closes windows without 'before-quit': never block it.
+  win.on('session-end', () => {
+    quitting = true;
   });
   win.on('closed', () => {
     win = null;
@@ -104,6 +112,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showWindow);
   app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId('com.example.localupdater');
+    powerMonitor.on('shutdown', () => {
+      quitting = true;
+    });
     const settings = getAppSettings();
     syncTray(settings);
     // Started at sign-in: stay in the tray (only when there is a tray to come back from).

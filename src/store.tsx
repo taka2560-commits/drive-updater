@@ -65,6 +65,19 @@ function scanCacheKey(folders: { key: string; path: string }[], recursive: boole
   return JSON.stringify([folders.map((f) => [f.key, f.path]), recursive, [...exclude].sort()]);
 }
 
+/** Cheap fingerprint of a file list: changes when files are added, removed, resized or modified. */
+function listSignature(files: FileEntry[]): string {
+  let newest = 0;
+  let bytes = 0;
+  let h = 0;
+  for (const f of files) {
+    if (f.modifiedAt > newest) newest = f.modifiedAt;
+    bytes += f.sizeBytes;
+    for (let i = 0; i < f.path.length; i++) h = (h * 31 + f.path.charCodeAt(i)) | 0;
+  }
+  return `${files.length}:${newest}:${bytes}:${h}`;
+}
+
 function migrateViewMode(): ViewMode {
   // A value saved by the current version always wins.
   const saved = loadJSON<string>(K.viewMode, '');
@@ -240,7 +253,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const scanSeq = useRef(0);
   // Set once a real scan has published, so a slower-loading cache never overwrites it.
   const scanPublished = useRef(false);
-  const lastCacheSave = useRef(0);
+  const lastCacheSave = useRef({ key: '', sig: '', at: 0 });
   useEffect(() => { excludeRef.current = excludeKeywords; }, [excludeKeywords]);
   useEffect(() => { foldersRef.current = folders; }, [folders]);
   useEffect(() => { recursiveRef.current = recursive; }, [recursive]);
@@ -298,10 +311,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAllFiles(result);
         setLastScanAt(Date.now());
         setIsScanning(false);
-        // Keep the list for the next launch (not on every 30 s refresh).
-        if (Date.now() - lastCacheSave.current > 60_000) {
-          lastCacheSave.current = Date.now();
-          void api.saveScanCache(scanCacheKey(rootList, rec, exclude), result).catch(() => {});
+        // Keep the list for the next launch: right away when the settings changed, otherwise
+        // at most once a minute and only when the list itself changed.
+        const key = scanCacheKey(rootList, rec, exclude);
+        const sig = listSignature(result);
+        const last = lastCacheSave.current;
+        if (key !== last.key || (sig !== last.sig && Date.now() - last.at > 60_000)) {
+          lastCacheSave.current = { key, sig, at: Date.now() };
+          void api.saveScanCache(key, result).catch(() => {});
         }
       })
       .catch(() => {

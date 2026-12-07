@@ -593,6 +593,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [doScan]);
 
+  // Feed the tray's "recent files" menu with the newest files across all watched folders.
+  useEffect(() => {
+    const api = getAPI();
+    if (!api) return;
+    const t = window.setTimeout(() => {
+      const recent = allFiles
+        .filter((f) => !f.isDir)
+        .sort((a, b) => b.modifiedAt - a.modifiedAt)
+        .slice(0, 10)
+        .map((f) => ({ name: f.name, path: f.path }));
+      api.setTrayRecent(recent);
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [allFiles]);
+
+  // The tray menu can ask for a screen (e.g. 容量分析).
+  useEffect(() => {
+    const api = getAPI();
+    if (!api) return;
+    return api.onNavigate((s) => {
+      if (s === 'usage' || s === 'main' || s === 'starred' || s === 'settings') setScreen(s);
+    });
+  }, [setScreen]);
+
   // Watch every root plus the sub-folder being browsed, one level deep each.
   useEffect(() => {
     const api = getAPI();

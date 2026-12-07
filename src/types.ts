@@ -91,7 +91,7 @@ export type UsageAnalyzeResult =
   | { ok: true; root: string; scannedAt: number }
   | { canceled: true }
   | { error: string };
-export type SettingsTab = 'appearance' | 'exclude' | 'folders' | 'about';
+export type SettingsTab = 'appearance' | 'behavior' | 'exclude' | 'folders' | 'about';
 
 export interface QuickSearchHit {
   path: string;

@@ -21,6 +21,10 @@ interface LocalUpdaterAPI {
   startWatch: (paths: string[], recursive: boolean) => void;
   quickSearch: (query: string, roots: string[], exclude: string[]) => Promise<import('./types').QuickSearchResult>;
   startDrag: (paths: string[]) => void;
+  getAppSettings: () => Promise<{ tray: boolean; autoStart: boolean }>;
+  setAppSettings: (patch: { tray?: boolean; autoStart?: boolean }) => Promise<{ tray: boolean; autoStart: boolean }>;
+  setTrayRecent: (items: { name: string; path: string }[]) => void;
+  onNavigate: (cb: (screen: string) => void) => () => void;
   analyzeUsage: (root: string) => Promise<import('./types').UsageAnalyzeResult>;
   cancelUsage: () => Promise<void>;
   usageStatus: () => Promise<import('./types').UsageProgress | null>;

@@ -24,6 +24,14 @@ contextBridge.exposeInMainWorld('localUpdater', {
   quickSearch: (query: string, roots: string[], exclude: string[]) =>
     ipcRenderer.invoke('quick-search', query, roots, exclude),
   startDrag: (paths: string[]) => ipcRenderer.send('start-drag', paths),
+  getAppSettings: () => ipcRenderer.invoke('get-app-settings'),
+  setAppSettings: (patch: { tray?: boolean; autoStart?: boolean }) => ipcRenderer.invoke('set-app-settings', patch),
+  setTrayRecent: (items: { name: string; path: string }[]) => ipcRenderer.send('tray-recent', items),
+  onNavigate: (cb: (screen: string) => void) => {
+    const listener = (_e: unknown, screen: string) => cb(screen);
+    ipcRenderer.on('navigate', listener);
+    return () => ipcRenderer.off('navigate', listener);
+  },
   analyzeUsage: (root: string) => ipcRenderer.invoke('usage-analyze', root),
   cancelUsage: () => ipcRenderer.invoke('usage-cancel'),
   usageStatus: () => ipcRenderer.invoke('usage-status'),

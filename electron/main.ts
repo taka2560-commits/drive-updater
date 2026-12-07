@@ -7,6 +7,8 @@ import { watch, type FSWatcher } from 'chokidar';
 import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
 import { appIconPath } from './appPaths';
+import { applyAutoStart, getAppSettings, updateAppSettings, type AppSettings } from './appSettings';
+import { createTray, destroyTray, hasTray, setTrayRecent, showTrayHint, type RecentItem } from './tray';
 import { registerScanCacheIpc } from './scanCache';
 import { markSearchIndexDirty, registerSearchIpc } from './searchIndex';
 import { loadWindowState, trackWindowState } from './windowState';
@@ -14,8 +16,41 @@ import { loadWindowState, trackWindowState } from './windowState';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let win: BrowserWindow | null = null;
+// Set when the app should really exit (tray menu "終了", OS shutdown, update install).
+let quitting = false;
 
-function createWindow() {
+function showWindow() {
+  if (!win) {
+    createWindow(true);
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function syncTray(s: AppSettings) {
+  if (s.tray) {
+    createTray({
+      show: showWindow,
+      openUsage: () => {
+        showWindow();
+        const wc = win?.webContents;
+        if (!wc) return;
+        if (wc.isLoading()) wc.once('did-finish-load', () => wc.send('navigate', 'usage'));
+        else wc.send('navigate', 'usage');
+      },
+      quit: () => {
+        quitting = true;
+        app.quit();
+      },
+    });
+  } else {
+    destroyTray();
+  }
+}
+
+function createWindow(show = true) {
   const devIcon = appIconPath('png');
   const state = loadWindowState();
   win = new BrowserWindow({
@@ -25,6 +60,7 @@ function createWindow() {
     height: state.height,
     minWidth: 1024,
     minHeight: 640,
+    show,
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#222629',
     icon: fs.existsSync(devIcon) ? devIcon : undefined,
@@ -34,6 +70,20 @@ function createWindow() {
   });
   if (state.maximized) win.maximize();
   trackWindowState(win);
+
+  // With the tray on, × hides the window instead of quitting (the tray menu really quits).
+  win.on('close', (e) => {
+    if (quitting || !getAppSettings().tray || !hasTray()) return;
+    e.preventDefault();
+    win?.hide();
+    if (!getAppSettings().trayHintShown) {
+      updateAppSettings({ trayHintShown: true });
+      showTrayHint();
+    }
+  });
+  win.on('closed', () => {
+    win = null;
+  });
 
   // ファイルをドロップしたときなどに、アプリ画面が別ページへ置き換わらないようにする
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -50,21 +100,49 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+  app.on('second-instance', showWindow);
+  app.whenReady().then(() => {
+    if (process.platform === 'win32') app.setAppUserModelId('com.example.localupdater');
+    const settings = getAppSettings();
+    syncTray(settings);
+    // Started at sign-in: stay in the tray (only when there is a tray to come back from).
+    const hidden = process.argv.includes('--hidden') && settings.tray;
+    createWindow(!hidden);
   });
-  app.whenReady().then(createWindow);
 }
+
+app.on('before-quit', () => {
+  quitting = true;
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
-  win = null;
 });
 
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  else showWindow();
+});
+
+// 動作設定（トレイ常駐・自動起動）
+ipcMain.handle('get-app-settings', () => {
+  const { tray, autoStart } = getAppSettings();
+  return { tray, autoStart };
+});
+ipcMain.handle('set-app-settings', (_e, patch: Partial<Pick<AppSettings, 'tray' | 'autoStart'>>) => {
+  const before = getAppSettings();
+  const next = updateAppSettings({ tray: patch?.tray, autoStart: patch?.autoStart });
+  if (next.tray !== before.tray) syncTray(next);
+  if (next.autoStart !== before.autoStart) applyAutoStart(next.autoStart);
+  return { tray: next.tray, autoStart: next.autoStart };
+});
+
+// トレイの「最近更新したファイル」（renderer の一覧から上位を受け取る）
+ipcMain.on('tray-recent', (_e, items: RecentItem[]) => {
+  if (!Array.isArray(items)) return;
+  setTrayRecent(
+    items.filter((i) => i && typeof i.name === 'string' && typeof i.path === 'string').map((i) => ({ name: i.name, path: i.path })),
+  );
 });
 
 registerUsageIpc();

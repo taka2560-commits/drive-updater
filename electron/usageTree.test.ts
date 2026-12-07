@@ -74,7 +74,7 @@ describe('usage tree', () => {
     expect(isUnder(p('/r/a'), p('/r/a/x'))).toBe(true);
     expect(isUnder(p('/r/a'), p('/r/a'))).toBe(true);
     expect(isUnder(p('/r/a'), p('/r/ab/x'))).toBe(false);
-    expect(isUnder('/', '/x')).toBe(true);
+    expect(isUnder(p('/'), p('/x'))).toBe(true);
   });
 
   it('filesUnder filters, sorts and limits', () => {

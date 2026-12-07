@@ -6,21 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { createLimiter } from './limiter';
-
-interface Node {
-  name: string;
-  bytes: number; // 配下すべての合計
-  files: number; // 配下すべてのファイル数
-  dirs: number; // 配下すべてのフォルダ数
-  own: Record<string, [number, number]>; // 直下のファイルのみ: 拡張子 → [件数, バイト]
-  kids: Node[];
-}
-
-interface BigFile {
-  path: string;
-  bytes: number;
-  modifiedAt: number;
-}
+import { type BigFile, type Node, type Packed, filesUnder, findNode, newNode, pack, subtreeExts, sumUp, unpack } from './usageTree';
 
 interface Analysis {
   root: string;
@@ -45,8 +31,6 @@ const usageDir = () => path.join(app.getPath('userData'), 'usage');
 const indexFile = () => path.join(usageDir(), 'index.json');
 const fileFor = (root: string) =>
   path.join(usageDir(), crypto.createHash('sha1').update(root).digest('hex').slice(0, 16) + '.json.gz');
-
-const newNode = (name: string): Node => ({ name, bytes: 0, files: 0, dirs: 0, own: {}, kids: [] });
 
 // --- 走査 ---------------------------------------------------------------
 
@@ -138,52 +122,7 @@ async function walk(rootPath: string, job: Job): Promise<Node> {
   return root;
 }
 
-/** Fill bytes/files/dirs bottom-up (iterative: deep trees must not overflow the stack). */
-function sumUp(root: Node) {
-  const order: Node[] = [];
-  const stack = [root];
-  while (stack.length) {
-    const n = stack.pop()!;
-    order.push(n);
-    for (const k of n.kids) stack.push(k);
-  }
-  for (let i = order.length - 1; i >= 0; i--) {
-    const n = order[i];
-    let bytes = 0;
-    let files = 0;
-    for (const [c, b] of Object.values(n.own)) {
-      files += c;
-      bytes += b;
-    }
-    let dirs = n.kids.length;
-    for (const k of n.kids) {
-      bytes += k.bytes;
-      files += k.files;
-      dirs += k.dirs;
-    }
-    n.bytes = bytes;
-    n.files = files;
-    n.dirs = dirs;
-  }
-}
-
 // --- 保存 / 読み込み ------------------------------------------------------
-
-// Compact on disk: [name, [ext, count, bytes, ...], kids]. Totals are recomputed on load.
-type Packed = [string, (string | number)[], Packed[]];
-
-function pack(n: Node): Packed {
-  const own: (string | number)[] = [];
-  for (const [ext, [c, b]] of Object.entries(n.own)) own.push(ext, c, b);
-  return [n.name, own, n.kids.map(pack)];
-}
-
-function unpack(p: Packed): Node {
-  const n = newNode(p[0]);
-  for (let i = 0; i < p[1].length; i += 3) n.own[p[1][i] as string] = [p[1][i + 1] as number, p[1][i + 2] as number];
-  n.kids = p[2].map(unpack);
-  return n;
-}
 
 function readIndex(): UsageSummary[] {
   try {
@@ -235,42 +174,9 @@ async function getAnalysis(root: string): Promise<Analysis | null> {
 
 // --- 問い合わせ -----------------------------------------------------------
 
-function findNode(a: Analysis, target: string): Node | null {
-  if (target === a.root) return a.tree;
-  const rel = path.relative(a.root, target);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  let n: Node | undefined = a.tree;
-  for (const seg of rel.split(path.sep)) {
-    n = n.kids.find((k) => k.name === seg);
-    if (!n) return null;
-  }
-  return n;
-}
-
 function nodeView(a: Analysis, target: string) {
-  const n = findNode(a, target);
+  const n = findNode(a.tree, a.root, target);
   if (!n) return null;
-
-  const exts = new Map<string, [number, number]>();
-  const stack = [n];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const [ext, [c, b]] of Object.entries(cur.own)) {
-      const e = exts.get(ext) ?? [0, 0];
-      e[0] += c;
-      e[1] += b;
-      exts.set(ext, e);
-    }
-    for (const k of cur.kids) stack.push(k);
-  }
-
-  const prefix = target.endsWith(path.sep) ? target : target + path.sep;
-  const largest = a.largest
-    .filter((f) => target === a.root || f.path.startsWith(prefix))
-    .sort((x, y) => y.bytes - x.bytes)
-    .slice(0, 50)
-    .map((f) => ({ ...f, name: path.basename(f.path) }));
-
   return {
     root: a.root,
     scannedAt: a.scannedAt,
@@ -283,8 +189,8 @@ function nodeView(a: Analysis, target: string) {
     children: [...n.kids]
       .sort((x, y) => y.bytes - x.bytes)
       .map((k) => ({ name: k.name, path: path.join(target, k.name), bytes: k.bytes, files: k.files, dirs: k.dirs })),
-    exts: [...exts.entries()].map(([ext, [c, b]]) => [ext, c, b] as [string, number, number]).sort((x, y) => y[2] - x[2]),
-    largest,
+    exts: subtreeExts(n),
+    largest: filesUnder(a.largest, target, 50),
   };
 }
 

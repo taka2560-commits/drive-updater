@@ -34,6 +34,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx vite build
+      # Create the release (and tag) up front: electron-builder uploads its files in parallel, and
+      # when the release does not exist yet each upload races to create it and one fails.
+      - name: Create the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh release view "$tag" > /dev/null 2>&1 ||
+            gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes "LocalUpdater $tag"
       # Uploads the installer, its .blockmap and latest.yml (read by the in-app updater).
       - run: npx electron-builder --win nsis --publish always
         env:

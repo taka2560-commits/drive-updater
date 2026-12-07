@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('localUpdater', {
     return () => ipcRenderer.off('navigate', listener);
   },
   analyzeUsage: (root: string) => ipcRenderer.invoke('usage-analyze', root),
+  checkUsageDups: (root: string) => ipcRenderer.invoke('usage-dups', root),
+  removeFromUsage: (root: string, path: string, isDir: boolean, bytes: number) =>
+    ipcRenderer.invoke('usage-remove', root, path, isDir, bytes),
   cancelUsage: () => ipcRenderer.invoke('usage-cancel'),
   usageStatus: () => ipcRenderer.invoke('usage-status'),
   getUsageNode: (root: string, path: string) => ipcRenderer.invoke('usage-node', root, path),

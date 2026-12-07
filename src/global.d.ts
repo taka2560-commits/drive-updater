@@ -26,6 +26,8 @@ interface LocalUpdaterAPI {
   setTrayRecent: (items: { name: string; path: string }[]) => void;
   onNavigate: (cb: (screen: string) => void) => () => void;
   analyzeUsage: (root: string) => Promise<import('./types').UsageAnalyzeResult>;
+  checkUsageDups: (root: string) => Promise<import('./types').UsageAnalyzeResult>;
+  removeFromUsage: (root: string, path: string, isDir: boolean, bytes: number) => Promise<boolean>;
   cancelUsage: () => Promise<void>;
   usageStatus: () => Promise<import('./types').UsageProgress | null>;
   getUsageNode: (root: string, path: string) => Promise<import('./types').UsageNode | null>;

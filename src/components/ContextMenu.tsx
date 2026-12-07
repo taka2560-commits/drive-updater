@@ -31,14 +31,15 @@ export function ContextMenu({
   onRename,
   onDelete,
 }: {
-  state: MenuState;
+  state: { x: number; y: number; file: Pick<FileEntry, 'path' | 'name' | 'isDir'> };
   /** Number of items the delete acts on (the selection, when the clicked item is in it). */
   count?: number;
-  starred: boolean;
+  /** Omit with onToggleStar where starring doesn't apply (the disk-usage screen). */
+  starred?: boolean;
   onClose: () => void;
   onOpenFolder: () => void;
-  onToggleStar: () => void;
-  onRename: () => void;
+  onToggleStar?: () => void;
+  onRename?: () => void;
   onDelete: () => void;
 }) {
   const { x, y, file } = state;
@@ -99,12 +100,12 @@ export function ContextMenu({
         <MenuItem Icon={ExternalLink} label="開く" onClick={() => { api()?.openPath(file.path); onClose(); }} />
       )}
       <MenuItem Icon={FolderOpen} label="保存場所を開く" onClick={() => { api()?.showInFolder(file.path); onClose(); }} />
-      {!file.isDir && (
+      {!file.isDir && onToggleStar && (
         <MenuItem Icon={Star} label={starred ? 'スターを外す' : 'スターをつける'} onClick={() => { onToggleStar(); onClose(); }} />
       )}
       <MenuItem Icon={Copy} label="パスをコピー" onClick={() => { navigator.clipboard?.writeText(file.path).catch(() => {}); onClose(); }} />
       <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
-      {count === 1 && (
+      {count === 1 && onRename && (
         <MenuItem Icon={Pencil} label="名前を変更" onClick={() => { onRename(); onClose(); }} />
       )}
       <MenuItem

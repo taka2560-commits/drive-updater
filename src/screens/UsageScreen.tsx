@@ -1,13 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import { HardDrive, Folder, FolderOpen, RefreshCw, X, ChevronRight, ExternalLink, Plus } from 'lucide-react';
+import { HardDrive, Folder, FolderOpen, RefreshCw, X, ChevronRight, ExternalLink, Plus, Copy as CopyIcon } from 'lucide-react';
 import { Button } from '../components/ui';
 import { FileTypeBadge } from '../components/FileTypeBadge';
+import { ContextMenu } from '../components/ContextMenu';
+import { TrashDialog } from '../components/ConfirmDialog';
 import { useStore } from '../storeContext';
-import { formatBytes, formatDateTime } from '../lib/format';
+import { formatBytes, formatDate, formatDateTime } from '../lib/format';
 import { baseName, dirName, relativeTo, trimTrailingSep } from '../lib/paths';
 import { groupByKind } from '../lib/usageKind';
 import { sampleUsageApi } from '../lib/usageSample';
-import type { UsageNode, UsageProgress, UsageSummary } from '../types';
+import { startFileDrag } from '../lib/drag';
+import type { UsageFile, UsageNode, UsageProgress, UsageSummary } from '../types';
+
+/** A file or folder the user can act on (right-click / trash) from this screen. */
+interface Target {
+  path: string;
+  name: string;
+  isDir: boolean;
+  bytes: number;
+}
+
+type OnMenu = (e: React.MouseEvent, t: Target) => void;
 
 const ROOT_KEY = 'localUpdater.usageRoot';
 const MAX_CHILDREN = 200;
@@ -30,6 +43,8 @@ const pctLabel = (part: number, whole: number) => {
   return v > 0 && v < 0.1 ? '<0.1%' : `${v.toFixed(1)}%`;
 };
 const rootLabel = (p: string) => baseName(trimTrailingSep(p)) || p;
+const signedBytes = (d: number) => (d > 0 ? `+${formatBytes(d)}` : d < 0 ? `−${formatBytes(-d)}` : '±0');
+const extOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '');
 
 export function UsageContent() {
   const { folders } = useStore();
@@ -41,6 +56,9 @@ export function UsageContent() {
   const [running, setRunning] = useState<string | null>(null);
   const [progress, setProgress] = useState<UsageProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
+  const [trash, setTrash] = useState<Target | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +108,7 @@ export function UsageContent() {
 
   const analyze = async (target: string) => {
     setError(null);
+    setInfo(null);
     setProgress(null);
     setRunning(target);
     const res = await usageApi().analyzeUsage(target);
@@ -104,6 +123,51 @@ export function UsageContent() {
     } else if ('error' in res) {
       setError('このフォルダは分析できませんでした（存在しないか、アクセスできません）');
     }
+  };
+
+  const checkDups = async () => {
+    if (!root) return;
+    setError(null);
+    setInfo(null);
+    setProgress(null);
+    setRunning(root);
+    const res = await usageApi().checkUsageDups(root);
+    setRunning((cur) => (cur === root ? null : cur));
+    if ('ok' in res) setReload((n) => n + 1);
+    else if ('error' in res) {
+      setError(
+        res.error === 'busy'
+          ? '分析中のため、終わってからもう一度お試しください'
+          : res.error === 'reanalyze'
+            ? '重複の確認には再分析が必要です'
+            : '重複を確認できませんでした',
+      );
+    }
+  };
+
+  const openMenu: OnMenu = (e, target) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, target });
+  };
+
+  const confirmTrash = async () => {
+    const t = trash;
+    setTrash(null);
+    if (!t || !root) return;
+    const api = window.localUpdater;
+    if (!api) return;
+    if (!(await api.trashItem(t.path))) {
+      setError('ゴミ箱に移動できませんでした（使用中か、アクセスできない可能性があります）');
+      return;
+    }
+    const updated = await api.removeFromUsage(root, t.path, t.isDir, t.bytes);
+    setError(null);
+    setInfo(
+      updated
+        ? `「${t.name}」をゴミ箱に移動しました（${formatBytes(t.bytes)}）。合計は概算で更新済みです。`
+        : `「${t.name}」をゴミ箱に移動しました。容量の表示は再分析で更新されます。`,
+    );
+    setReload((n) => n + 1);
   };
 
   const selectRoot = (target: string, analyzeIfNew = true) => {
@@ -197,7 +261,9 @@ export function UsageContent() {
             <>
               <RefreshCw size={13} style={{ animation: 'lu-spin 0.8s linear infinite', flexShrink: 0 }} color="var(--accent)" />
               <span style={{ fontWeight: 600, color: 'var(--text-primary)', flexShrink: 0 }}>
-                分析中… {(progress?.files ?? 0).toLocaleString('ja-JP')} 件 · {formatBytes(progress?.bytes ?? 0)}
+                {progress?.phase === 'dups'
+                  ? `重複を確認中… ${(progress.files ?? 0).toLocaleString('ja-JP')} / ${(progress.total ?? 0).toLocaleString('ja-JP')} 件`
+                  : `分析中… ${(progress?.files ?? 0).toLocaleString('ja-JP')} 件 · ${formatBytes(progress?.bytes ?? 0)}`}
               </span>
               <span
                 title={progress?.current}
@@ -242,14 +308,36 @@ export function UsageContent() {
           {error}
         </div>
       )}
+      {info && !error && (
+        <div role="status" style={{ padding: '8px var(--gutter-window)', fontSize: 12, color: 'var(--text-secondary)' }}>
+          {info}
+        </div>
+      )}
 
       {!root ? (
         <CenterNote>上の一覧から分析するフォルダを選んでください。</CenterNote>
       ) : node ? (
-        <NodeView node={node} onOpen={setPath} />
+        <NodeView node={node} onOpen={setPath} onMenu={openMenu} onCheckDups={checkDups} busy={running !== null} />
       ) : loading || isRunningHere ? null : (
         <CenterNote>「分析する」を押すと、このフォルダの中身を集計します。</CenterNote>
       )}
+
+      {menu && (
+        <ContextMenu
+          state={{ x: menu.x, y: menu.y, file: menu.target }}
+          onClose={() => setMenu(null)}
+          onOpenFolder={() => setPath(menu.target.path)}
+          onDelete={() => {
+            if (!window.localUpdater) return;
+            if (isRunningHere) {
+              setError('分析中はゴミ箱に移動できません。終わってからお試しください');
+              return;
+            }
+            setTrash(menu.target);
+          }}
+        />
+      )}
+      {trash && <TrashDialog paths={[trash.path]} onCancel={() => setTrash(null)} onConfirm={() => void confirmTrash()} />}
     </div>
   );
 }
@@ -262,7 +350,19 @@ function CenterNote({ children }: { children: React.ReactNode }) {
   );
 }
 
-function NodeView({ node, onOpen }: { node: UsageNode; onOpen: (path: string) => void }) {
+function NodeView({
+  node,
+  onOpen,
+  onMenu,
+  onCheckDups,
+  busy,
+}: {
+  node: UsageNode;
+  onOpen: (path: string) => void;
+  onMenu: OnMenu;
+  onCheckDups: () => void;
+  busy: boolean;
+}) {
   const kinds = useMemo(() => groupByKind(node.exts), [node.exts]);
   const ownBytes = node.bytes - node.children.reduce((s, c) => s + c.bytes, 0);
   const ownFiles = node.files - node.children.reduce((s, c) => s + c.files, 0);
@@ -296,48 +396,75 @@ function NodeView({ node, onOpen }: { node: UsageNode; onOpen: (path: string) =>
       </nav>
 
       {/* Summary */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 18 }}>
         <Stat label="合計サイズ" value={formatBytes(node.bytes)} accent />
         <Stat label="ファイル" value={`${node.files.toLocaleString('ja-JP')} 件`} />
         <Stat label="フォルダ" value={`${node.dirs.toLocaleString('ja-JP')} 件`} />
+        {node.delta !== null && node.prevScannedAt !== null && (
+          <Stat label={`前回比（${formatDate(node.prevScannedAt)} と比べて）`} value={signedBytes(node.delta)} />
+        )}
+        {node.dups && node.dups.length > 0 && <Stat label="重複で増えている容量" value={formatBytes(node.dupsWasted)} />}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18, alignItems: 'start' }}>
-        {/* Sub-folders */}
-        <Card title="サブフォルダ" note={`${node.children.length.toLocaleString('ja-JP')} 件 · サイズ順`}>
-          {node.children.length === 0 && ownFiles === 0 ? (
-            <Empty>中身がありません</Empty>
-          ) : (
-            <>
-              {node.children.slice(0, MAX_CHILDREN).map((c) => (
-                <BarRow
-                  key={c.path}
-                  icon={<Folder size={14} color="var(--text-brand)" />}
-                  label={c.name}
-                  title={c.path}
-                  sub={`${c.files.toLocaleString('ja-JP')} ファイル`}
-                  bytes={c.bytes}
-                  total={node.bytes}
-                  onClick={() => onOpen(c.path)}
-                  chevron
-                />
-              ))}
-              {node.children.length > MAX_CHILDREN && (
-                <Empty>ほか {(node.children.length - MAX_CHILDREN).toLocaleString('ja-JP')} フォルダ</Empty>
-              )}
-              {ownFiles > 0 && (
-                <BarRow
-                  icon={<span style={{ width: 14 }} />}
-                  label="（このフォルダ直下のファイル）"
-                  sub={`${ownFiles.toLocaleString('ja-JP')} ファイル`}
-                  bytes={ownBytes}
-                  total={node.bytes}
-                  muted
-                />
-              )}
-            </>
-          )}
-        </Card>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Sub-folders */}
+          <Card title="サブフォルダ" note={`${node.children.length.toLocaleString('ja-JP')} 件 · サイズ順`}>
+            {node.children.length === 0 && ownFiles === 0 ? (
+              <Empty>中身がありません</Empty>
+            ) : (
+              <>
+                {node.children.slice(0, MAX_CHILDREN).map((c) => (
+                  <BarRow
+                    key={c.path}
+                    icon={<Folder size={14} color="var(--text-brand)" />}
+                    label={c.name}
+                    title={c.path}
+                    sub={`${c.files.toLocaleString('ja-JP')} ファイル`}
+                    delta={c.delta}
+                    bytes={c.bytes}
+                    total={node.bytes}
+                    onClick={() => onOpen(c.path)}
+                    onContextMenu={(e) => onMenu(e, { path: c.path, name: c.name, isDir: true, bytes: c.bytes })}
+                    chevron
+                  />
+                ))}
+                {node.children.length > MAX_CHILDREN && (
+                  <Empty>ほか {(node.children.length - MAX_CHILDREN).toLocaleString('ja-JP')} フォルダ</Empty>
+                )}
+                {ownFiles > 0 && (
+                  <BarRow
+                    icon={<span style={{ width: 14 }} />}
+                    label="（このフォルダ直下のファイル）"
+                    sub={`${ownFiles.toLocaleString('ja-JP')} ファイル`}
+                    bytes={ownBytes}
+                    total={node.bytes}
+                    muted
+                  />
+                )}
+              </>
+            )}
+          </Card>
+
+          {/* Duplicates */}
+          <Card
+            title="重複ファイル"
+            note={node.dupsCheckedAt ? `${formatDateTime(node.dupsCheckedAt)} に確認 · 1MB以上` : '中身が同じファイル · 1MB以上'}
+          >
+            <DupSection node={node} onMenu={onMenu} onCheck={onCheckDups} busy={busy} />
+          </Card>
+
+          {/* Untouched for a year */}
+          <Card title="1年以上更新のない大きいファイル" note="整理の候補 · 上位20">
+            <FileRows
+              files={node.stale.slice(0, 20)}
+              base={node.path}
+              onMenu={onMenu}
+              showDate
+              empty="該当するファイルはありません"
+            />
+          </Card>
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Kinds */}
@@ -374,40 +501,107 @@ function NodeView({ node, onOpen }: { node: UsageNode; onOpen: (path: string) =>
           </Card>
 
           {/* Largest files */}
-          <Card title="大きいファイル" note="上位20 · ダブルクリックで開く">
-            {node.largest.length === 0 ? (
-              <Empty>ファイルがありません</Empty>
-            ) : (
-              node.largest.slice(0, 20).map((f) => {
-                const where = relativeTo(node.path, dirName(f.path));
-                return (
-                  <div
-                    key={f.path}
-                    onDoubleClick={() => void window.localUpdater?.openPath(f.path)}
-                    title={f.path}
-                    style={{ ...tableRow, cursor: 'default' }}
-                  >
-                    <FileTypeBadge ext={f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.') + 1) : ''} size={20} showLabel={false} />
-                    <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-                      {where && (
-                        <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {where}
-                        </span>
-                      )}
-                    </span>
-                    <span style={{ ...numCell, width: 72 }}>{formatBytes(f.bytes)}</span>
-                    <button onClick={() => void window.localUpdater?.showInFolder(f.path)} title="保存場所を開く" style={iconBtn}>
-                      <ExternalLink size={12} />
-                    </button>
-                  </div>
-                );
-              })
-            )}
+          <Card title="大きいファイル" note="上位20 · 右クリックで操作">
+            <FileRows files={node.largest.slice(0, 20)} base={node.path} onMenu={onMenu} empty="ファイルがありません" />
           </Card>
         </div>
       </div>
     </div>
+  );
+}
+
+function FileRows({
+  files,
+  base,
+  onMenu,
+  showDate,
+  empty,
+}: {
+  files: UsageFile[];
+  base: string;
+  onMenu: OnMenu;
+  showDate?: boolean;
+  empty: string;
+}) {
+  if (files.length === 0) return <Empty>{empty}</Empty>;
+  return (
+    <>
+      {files.map((f) => (
+        <FileRow key={f.path} file={f} base={base} onMenu={onMenu} showDate={showDate} />
+      ))}
+    </>
+  );
+}
+
+function FileRow({ file: f, base, onMenu, showDate }: { file: UsageFile; base: string; onMenu: OnMenu; showDate?: boolean }) {
+  const where = relativeTo(base, dirName(f.path));
+  return (
+    <div
+      onDoubleClick={() => void window.localUpdater?.openPath(f.path)}
+      onContextMenu={(e) => onMenu(e, { path: f.path, name: f.name, isDir: false, bytes: f.bytes })}
+      draggable
+      onDragStart={(e) => startFileDrag(e, f.path)}
+      title={f.path}
+      style={{ ...tableRow, cursor: 'default' }}
+    >
+      <FileTypeBadge ext={extOf(f.name)} size={20} showLabel={false} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+        {where && (
+          <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {where}
+          </span>
+        )}
+      </span>
+      {showDate && <span style={{ ...numCell, color: 'var(--text-muted)' }}>{formatDate(f.modifiedAt)}</span>}
+      <span style={{ ...numCell, width: 72 }}>{formatBytes(f.bytes)}</span>
+      <button onClick={() => void window.localUpdater?.showInFolder(f.path)} title="保存場所を開く" style={iconBtn}>
+        <ExternalLink size={12} />
+      </button>
+    </div>
+  );
+}
+
+function DupSection({ node, onMenu, onCheck, busy }: { node: UsageNode; onMenu: OnMenu; onCheck: () => void; busy: boolean }) {
+  if (node.dupCandidateFiles === null) {
+    return <Empty>このフォルダは古いバージョンで分析されています。「再分析」すると重複を確認できます。</Empty>;
+  }
+  if (node.dups === null) {
+    return node.dupCandidateFiles === 0 ? (
+      <Empty>同じサイズのファイルがないため、重複はありません。</Empty>
+    ) : (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px', fontSize: 12, color: 'var(--text-secondary)' }}>
+        <span style={{ flex: 1 }}>
+          同じサイズのファイルが {node.dupCandidateFiles.toLocaleString('ja-JP')} 件あります。中身を比べて重複を探します。
+        </span>
+        <Button variant="primary" size="sm" Icon={CopyIcon} disabled={busy} onClick={onCheck}>
+          重複を確認
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {node.dups.length === 0 ? (
+        <Empty>このフォルダに重複ファイルはありません。</Empty>
+      ) : (
+        node.dups.slice(0, 20).map((g) => (
+          <div key={g.paths.join('\n')} style={{ padding: '6px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', padding: '0 4px 2px' }}>
+              {formatBytes(g.bytes)} × {g.paths.length} 個 · 1つ残すと {formatBytes(g.bytes * (g.paths.length - 1))} 空きます
+            </div>
+            {g.paths.map((p) => (
+              <FileRow key={p} file={{ path: p, name: baseName(p), bytes: g.bytes, modifiedAt: 0 }} base={node.root} onMenu={onMenu} />
+            ))}
+          </div>
+        ))
+      )}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 8 }}>
+        <Button variant="ghost" size="sm" Icon={RefreshCw} disabled={busy} onClick={onCheck}>
+          もう一度確認
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -425,7 +619,7 @@ function Crumb({ label, title, onClick }: { label: string; title: string; onClic
 
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div style={{ flex: 1, padding: '10px 14px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+    <div style={{ flex: '1 1 150px', padding: '10px 14px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 3 }}>{label}</div>
       <div style={{ fontSize: 18, fontWeight: 700, color: accent ? 'var(--accent)' : 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
@@ -452,8 +646,10 @@ function BarRow({
   bytes,
   total,
   onClick,
+  onContextMenu,
   chevron,
   muted,
+  delta,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -462,13 +658,16 @@ function BarRow({
   bytes: number;
   total: number;
   onClick?: () => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
   chevron?: boolean;
   muted?: boolean;
+  delta?: number | null;
 }) {
   const [hover, setHover] = useState(false);
   return (
     <div
       onClick={onClick}
+      onContextMenu={onContextMenu}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       title={title}
@@ -490,6 +689,14 @@ function BarRow({
             {label}
           </span>
           <span style={{ fontSize: 10.5, color: 'var(--text-muted)', flexShrink: 0 }}>{sub}</span>
+          {delta != null && delta !== 0 && (
+            <span
+              title="前回の分析からの増減"
+              style={{ fontSize: 10.5, flexShrink: 0, fontFamily: 'var(--font-mono)', color: delta > 0 ? 'var(--warning)' : 'var(--success)' }}
+            >
+              {signedBytes(delta)}
+            </span>
+          )}
         </div>
         <div style={{ height: 5, borderRadius: 3, background: 'var(--surface-hover)', marginTop: 4, overflow: 'hidden' }}>
           <div style={{ width: `${pct(bytes, total)}%`, height: '100%', background: muted ? 'var(--text-muted)' : 'var(--accent)', borderRadius: 3 }} />

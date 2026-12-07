@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { filesUnder, findNode, isUnder, newNode, nodeChain, pack, segmentsBelow, subtreeExts, sumUp, unpack, type Node } from './usageTree';
+import {
+  childDeltas,
+  dupsUnder,
+  filesUnder,
+  findNode,
+  isUnder,
+  keepTop,
+  newNode,
+  nodeChain,
+  pack,
+  removePath,
+  sameSizeGroups,
+  segmentsBelow,
+  subtreeExts,
+  sumUp,
+  trimTop,
+  unpack,
+  wastedBytes,
+  type Node,
+} from './usageTree';
 
 // POSIX paths: the tests run on Linux CI (the code uses node:path, so Windows uses \ the same way).
 function sample(): Node {
@@ -63,5 +82,83 @@ describe('usage tree', () => {
     ];
     expect(filesUnder(list, '/r/a', 10).map((f) => f.name)).toEqual(['3', '1']);
     expect(filesUnder(list, '/r', 1).map((f) => f.name)).toEqual(['2']);
+  });
+});
+
+describe('keepTop', () => {
+  it('keeps the biggest files once trimmed', () => {
+    const list: { path: string; bytes: number; modifiedAt: number }[] = [];
+    for (let i = 0; i < 10; i++) keepTop(list, { path: String(i), bytes: i, modifiedAt: 0 }, 2);
+    trimTop(list, 2);
+    expect(list.map((f) => f.bytes)).toEqual([9, 8]);
+  });
+});
+
+describe('duplicates', () => {
+  it('keeps only same-size groups and ranks by wasted space under a folder', () => {
+    const groups = sameSizeGroups(
+      new Map([
+        [10, ['/r/a/1', '/r/b/1', '/r/b/2']],
+        [50, ['/r/b/x', '/r/b/y']],
+        [99, ['/r/a/only']],
+      ]),
+    );
+    expect(groups).toHaveLength(2);
+    expect(wastedBytes(groups[0])).toBe(20);
+    expect(dupsUnder(groups, '/r', 10).map((g) => g.bytes)).toEqual([50, 10]);
+    expect(dupsUnder(groups, '/r/a', 10).map((g) => g.bytes)).toEqual([10]);
+  });
+});
+
+describe('removePath', () => {
+  const setup = () => {
+    const tree = sample();
+    return {
+      root: '/r',
+      tree,
+      largest: [
+        { path: '/r/a/movie.mp4', bytes: 1000, modifiedAt: 0 },
+        { path: '/r/b/deep/x.zip', bytes: 100, modifiedAt: 0 },
+      ],
+      stale: [{ path: '/r/b/deep/x.zip', bytes: 100, modifiedAt: 0 }],
+      dups: [{ bytes: 100, paths: ['/r/b/deep/x.zip', '/r/a/x.zip'] }],
+    };
+  };
+
+  it('removes a file and fixes totals up to the root', () => {
+    const a = setup();
+    expect(removePath(a, '/r/a/movie.mp4', false, 1000, 'mp4')).toBe(true);
+    expect([a.tree.bytes, a.tree.files]).toEqual([315, 6]);
+    expect(a.tree.kids[0].own.mp4).toBeUndefined();
+    expect(a.largest.map((f) => f.path)).toEqual(['/r/b/deep/x.zip']);
+  });
+
+  it('removes a folder with everything below it from the lists and duplicate groups', () => {
+    const a = setup();
+    expect(removePath(a, '/r/b', true, 0, '')).toBe(true);
+    expect([a.tree.bytes, a.tree.files, a.tree.dirs]).toEqual([1015, 4, 1]);
+    expect(a.largest).toHaveLength(1);
+    expect(a.stale).toHaveLength(0);
+    expect(a.dups).toEqual([]); // a group left with one copy is no longer a duplicate
+  });
+
+  it('reports unknown paths', () => {
+    const a = setup();
+    expect(removePath(a, '/r/zzz/file.txt', false, 1, 'txt')).toBe(false);
+    expect(removePath(a, '/r/a/none.pdf', false, 1, 'pdf')).toBe(false);
+  });
+});
+
+describe('childDeltas', () => {
+  it('compares each child folder with the previous analysis', () => {
+    const before = sample();
+    const now = sample();
+    now.kids[0].own.mp4 = [1, 1500];
+    now.kids.push(newNode('new'));
+    now.kids[2].own = { txt: [1, 7] };
+    sumUp(now);
+    const d = childDeltas(now, before);
+    expect(Object.fromEntries(d)).toEqual({ a: 500, b: 0, new: 7 });
+    expect(childDeltas(now, null).size).toBe(0);
   });
 });

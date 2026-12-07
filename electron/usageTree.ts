@@ -121,3 +121,95 @@ export function filesUnder(list: BigFile[], target: string, max: number) {
     .slice(0, max)
     .map((f) => ({ ...f, name: path.basename(f.path) }));
 }
+
+/** Keep a bounded "top N by size" list cheaply: grow to 2N, then sort and cut back to N. */
+export function keepTop(list: BigFile[], f: BigFile, keep: number) {
+  list.push(f);
+  if (list.length > keep * 2) trimTop(list, keep);
+}
+
+export function trimTop(list: BigFile[], keep: number) {
+  list.sort((a, b) => b.bytes - a.bytes);
+  if (list.length > keep) list.length = keep;
+}
+
+// --- duplicates ----------------------------------------------------------------------------
+
+/** Files with identical content: `bytes` each, at every path in `paths`. */
+export interface DupGroup {
+  bytes: number;
+  paths: string[];
+}
+
+/** Space that deleting all but one copy would free. */
+export const wastedBytes = (g: DupGroup) => g.bytes * (g.paths.length - 1);
+
+/** Same-size groups (the only files that can be duplicates); singletons dropped. */
+export function sameSizeGroups(bySize: Map<number, string[]>): DupGroup[] {
+  const out: DupGroup[] = [];
+  for (const [bytes, paths] of bySize) if (paths.length > 1) out.push({ bytes, paths });
+  return out;
+}
+
+/** Duplicate groups touching `target` (any copy under it), most wasted space first. */
+export function dupsUnder(groups: DupGroup[], target: string, max: number): DupGroup[] {
+  return groups
+    .filter((g) => g.paths.some((p) => isUnder(target, p)))
+    .sort((a, b) => wastedBytes(b) - wastedBytes(a))
+    .slice(0, max);
+}
+
+// --- removing a trashed item from a saved analysis ----------------------------------------
+
+export interface Removable {
+  root: string;
+  tree: Node;
+  largest: BigFile[];
+  stale: BigFile[];
+  dupCandidates?: DupGroup[];
+  dups?: DupGroup[];
+}
+
+/**
+ * Reflect a file/folder moved to the trash without re-scanning: drop it from the tree
+ * (fixing every total above it) and from the file lists. Returns false when it isn't found.
+ */
+export function removePath(a: Removable, target: string, isDir: boolean, bytes: number, ext: string): boolean {
+  const parentChain = nodeChain(a.tree, a.root, path.dirname(target));
+  if (!parentChain) return false;
+  const parent = parentChain[parentChain.length - 1];
+  if (isDir) {
+    const i = parent.kids.findIndex((k) => k.name === path.basename(target));
+    if (i < 0) return false;
+    parent.kids.splice(i, 1);
+  } else {
+    const own = parent.own[ext];
+    if (!own || own[0] < 1) return false;
+    own[0] -= 1;
+    own[1] = Math.max(0, own[1] - bytes);
+    if (own[0] === 0) delete parent.own[ext];
+  }
+  sumUp(a.tree);
+
+  const gone = (p: string) => isUnder(target, p);
+  a.largest = a.largest.filter((f) => !gone(f.path));
+  a.stale = a.stale.filter((f) => !gone(f.path));
+  const prune = (groups: DupGroup[] | undefined) =>
+    groups
+      ?.map((g) => ({ ...g, paths: g.paths.filter((p) => !gone(p)) }))
+      .filter((g) => g.paths.length > 1);
+  a.dupCandidates = prune(a.dupCandidates);
+  a.dups = prune(a.dups);
+  return true;
+}
+
+// --- change since the previous analysis --------------------------------------------------
+
+/** Size change of each child folder against the same folder in the previous analysis. */
+export function childDeltas(now: Node, before: Node | null): Map<string, number> {
+  const prev = new Map((before?.kids ?? []).map((k) => [k.name, k.bytes]));
+  const out = new Map<string, number>();
+  if (!before) return out;
+  for (const k of now.kids) out.set(k.name, k.bytes - (prev.get(k.name) ?? 0));
+  return out;
+}

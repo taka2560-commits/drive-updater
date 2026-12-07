@@ -55,6 +55,19 @@ export interface UsageChild {
   bytes: number;
   files: number;
   dirs: number;
+  delta: number | null; // size change since the previous analysis (null: no previous one)
+}
+
+export interface UsageFile {
+  path: string;
+  name: string;
+  bytes: number;
+  modifiedAt: number;
+}
+
+export interface UsageDupGroup {
+  bytes: number; // size of each copy
+  paths: string[];
 }
 
 export interface UsageNode {
@@ -68,7 +81,14 @@ export interface UsageNode {
   dirs: number;
   children: UsageChild[]; // サイズ降順
   exts: [ext: string, count: number, bytes: number][]; // 配下の拡張子別、サイズ降順
-  largest: { path: string; name: string; bytes: number; modifiedAt: number }[];
+  largest: UsageFile[];
+  stale: UsageFile[]; // big files not modified for a year
+  prevScannedAt: number | null; // previous analysis of this folder, for the change column
+  delta: number | null;
+  dups: UsageDupGroup[] | null; // null: not checked yet
+  dupsWasted: number; // bytes freed by keeping one copy of each duplicate (whole subtree)
+  dupsCheckedAt: number | null;
+  dupCandidateFiles: number | null; // same-size files to check; null: re-analyze to enable
 }
 
 export interface UsageSummary {
@@ -84,6 +104,8 @@ export interface UsageProgress {
   bytes: number;
   dirs: number;
   current: string;
+  phase?: 'scan' | 'dups';
+  total?: number; // dups: files to compare
   done?: boolean; // sent once when the analysis ends (finished or canceled)
 }
 

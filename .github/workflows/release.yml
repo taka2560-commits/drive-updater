@@ -1,11 +1,13 @@
 name: Release
 
-# Push a tag like v2.3.0 (matching package.json "version") to publish the Windows
-# installer on the GitHub Releases page. Installed apps update from there.
+# Publish the Windows installer on the GitHub Releases page; installed apps update from there.
+# Either push a tag like v2.3.0 (matching package.json "version"), or run this workflow by hand
+# on main: the release and its tag v<version> are then created from that commit.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,6 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Check the tag matches package.json
+        if: github.ref_type == 'tag'
         shell: bash
         run: |
           version=$(node -p "require('./package.json').version")

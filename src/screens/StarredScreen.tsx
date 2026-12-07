@@ -1,3 +1,4 @@
+import { startFileDrag } from '../lib/drag';
 import { useMemo } from 'react';
 import { Star, Monitor, FileText, Download, Folder } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -124,6 +125,8 @@ function StarredRow({
   return (
     <div
       onClick={onOpen}
+      draggable
+      onDragStart={(e) => startFileDrag(e, file.path)}
       style={{
         display: 'flex',
         alignItems: 'center',

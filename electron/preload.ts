@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('localUpdater', {
     ipcRenderer.send('start-watch', paths, recursive),
   quickSearch: (query: string, roots: string[], exclude: string[]) =>
     ipcRenderer.invoke('quick-search', query, roots, exclude),
+  startDrag: (paths: string[]) => ipcRenderer.send('start-drag', paths),
   analyzeUsage: (root: string) => ipcRenderer.invoke('usage-analyze', root),
   cancelUsage: () => ipcRenderer.invoke('usage-cancel'),
   usageStatus: () => ipcRenderer.invoke('usage-status'),

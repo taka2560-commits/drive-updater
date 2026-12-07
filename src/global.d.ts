@@ -20,6 +20,7 @@ interface LocalUpdaterAPI {
   renameItem: (oldPath: string, newName: string) => Promise<string | null>;
   startWatch: (paths: string[], recursive: boolean) => void;
   quickSearch: (query: string, roots: string[], exclude: string[]) => Promise<import('./types').QuickSearchResult>;
+  startDrag: (paths: string[]) => void;
   analyzeUsage: (root: string) => Promise<import('./types').UsageAnalyzeResult>;
   cancelUsage: () => Promise<void>;
   usageStatus: () => Promise<import('./types').UsageProgress | null>;

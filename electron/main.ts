@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } from 'electron';
 import { join, dirname, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -6,6 +6,7 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
 import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
+import { appIconPath } from './appPaths';
 import { registerScanCacheIpc } from './scanCache';
 import { markSearchIndexDirty, registerSearchIpc } from './searchIndex';
 import { loadWindowState, trackWindowState } from './windowState';
@@ -15,8 +16,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 let win: BrowserWindow | null = null;
 
 function createWindow() {
-  // Dev: build/ is two levels up from dist-electron/. Prod: packaged resources.
-  const devIcon = join(__dirname, '../build/icon.png');
+  const devIcon = appIconPath('png');
   const state = loadWindowState();
   win = new BrowserWindow({
     x: state.x,
@@ -296,6 +296,18 @@ ipcMain.handle('read-image', async (_e, filePath: string) => {
   } catch {
     return null;
   }
+});
+
+// 一覧からほかのアプリ（エクスプローラー・メール・CAD など）へファイルをドラッグで渡す
+let dragIcon: Electron.NativeImage | null = null;
+function getDragIcon() {
+  if (!dragIcon || dragIcon.isEmpty()) dragIcon = nativeImage.createFromPath(appIconPath('png')).resize({ width: 32, height: 32 });
+  return dragIcon;
+}
+ipcMain.on('start-drag', (e, paths: string[]) => {
+  const files = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && fs.existsSync(p));
+  if (files.length === 0) return;
+  e.sender.startDrag({ file: files[0], files, icon: getDragIcon() });
 });
 
 // ファイル監視 (Chokidar) — 複数フォルダを監視し、変更をデバウンスして通知

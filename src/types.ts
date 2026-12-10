@@ -91,6 +91,21 @@ export interface UsageNode {
   dupCandidateFiles: number | null; // same-size files to check; null: re-analyze to enable
 }
 
+/** A drive with its size and free space (PC のドライブ容量). Mirrors electron/diskParse.ts `Disk`. */
+export interface DiskInfo {
+  /** "C:" (or "/" off Windows). */
+  id: string;
+  /** Path for the disk-usage analysis, e.g. "C:\\". */
+  root: string;
+  /** Volume label ("" when none). */
+  label: string;
+  kind: 'local' | 'removable' | 'network' | 'optical' | 'unknown';
+  fileSystem: string;
+  total: number;
+  free: number;
+  system: boolean;
+}
+
 export interface UsageSummary {
   root: string;
   scannedAt: number;

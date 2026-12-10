@@ -10,7 +10,10 @@ import { baseName, dirName, relativeTo, trimTrailingSep } from '../lib/paths';
 import { groupByKind } from '../lib/usageKind';
 import { sampleUsageApi } from '../lib/usageSample';
 import { startFileDrag } from '../lib/drag';
-import type { UsageFile, UsageNode, UsageProgress, UsageSummary } from '../types';
+import { refreshDisks, useDisks } from '../lib/useDisks';
+import { diskForRoot } from '../lib/disk';
+import { DriveBreakdown, DriveSection } from '../components/DriveCards';
+import type { DiskInfo, UsageFile, UsageNode, UsageProgress, UsageSummary } from '../types';
 
 /** A file or folder the user can act on (right-click / trash) from this screen. */
 interface Target {
@@ -59,6 +62,12 @@ export function UsageContent() {
   const [info, setInfo] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
   const [trash, setTrash] = useState<Target | null>(null);
+  const { disks } = useDisks();
+
+  // Opening the screen, a finished analysis or a trashed item: re-read the drives (and pick up new ones).
+  useEffect(() => {
+    void refreshDisks(true);
+  }, [reload]);
 
   useEffect(() => {
     let cancelled = false;
@@ -187,12 +196,18 @@ export function UsageContent() {
     if (picked) selectRoot(picked.path);
   };
 
-  // Watched folders first, then other saved analyses (e.g. whole drives).
+  // Watched folders first, then other saved analyses. Whole drives live in the "この PC" cards instead.
   const targets = useMemo(() => {
     const list = folders.map((f) => ({ path: f.path, label: f.label }));
-    for (const s of saved) if (!list.some((t) => t.path === s.root)) list.push({ path: s.root, label: rootLabel(s.root) });
+    for (const s of saved) {
+      if (list.some((t) => t.path === s.root) || diskForRoot(disks ?? [], s.root)) continue;
+      list.push({ path: s.root, label: rootLabel(s.root) });
+    }
     return list;
-  }, [folders, saved]);
+  }, [folders, saved, disks]);
+
+  // The drive this view is the top of, if any (for the used / counted / free breakdown).
+  const viewDisk: DiskInfo | undefined = node && node.path === node.root ? diskForRoot(disks ?? [], node.root) : undefined;
 
   const isRunningHere = running !== null && running === root;
 
@@ -207,6 +222,7 @@ export function UsageContent() {
         <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '4px 0 12px' }}>
           フォルダごとのサイズ・ファイルの種類・件数を集計します。前回の結果は保存され、すぐに表示されます。
         </p>
+        {disks && disks.length > 0 && <DriveSection disks={disks} saved={saved} root={root} onSelect={(r) => selectRoot(r)} />}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
           {targets.map((t) => {
             const active = t.path === root;
@@ -315,9 +331,9 @@ export function UsageContent() {
       )}
 
       {!root ? (
-        <CenterNote>上の一覧から分析するフォルダを選んでください。</CenterNote>
+        <CenterNote>上の「この PC」のドライブか、分析するフォルダを選んでください。</CenterNote>
       ) : node ? (
-        <NodeView node={node} onOpen={setPath} onMenu={openMenu} onCheckDups={checkDups} busy={running !== null} />
+        <NodeView node={node} disk={viewDisk} onOpen={setPath} onMenu={openMenu} onCheckDups={checkDups} busy={running !== null} />
       ) : loading || isRunningHere ? null : (
         <CenterNote>「分析する」を押すと、このフォルダの中身を集計します。</CenterNote>
       )}
@@ -355,12 +371,14 @@ function CenterNote({ children }: { children: React.ReactNode }) {
 
 function NodeView({
   node,
+  disk,
   onOpen,
   onMenu,
   onCheckDups,
   busy,
 }: {
   node: UsageNode;
+  disk?: DiskInfo;
   onOpen: (path: string) => void;
   onMenu: OnMenu;
   onCheckDups: () => void;
@@ -408,6 +426,8 @@ function NodeView({
         )}
         {node.dups && node.dups.length > 0 && <Stat label="重複で増えている容量" value={formatBytes(node.dupsWasted)} />}
       </div>
+
+      {disk && <DriveBreakdown disk={disk} counted={node.bytes} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18, alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'chokidar';
 import { createLimiter, type Limiter } from './limiter';
 import { registerUsageIpc } from './usage';
+import { registerDiskIpc } from './disks';
 import { appIconPath } from './appPaths';
 import { applyAutoStart, getAppSettings, updateAppSettings, type AppSettings } from './appSettings';
 import { initUpdater } from './updater';
@@ -158,6 +159,7 @@ ipcMain.on('tray-recent', (_e, items: RecentItem[]) => {
 });
 
 registerUsageIpc();
+registerDiskIpc();
 registerScanCacheIpc();
 registerSearchIpc();
 initUpdater(

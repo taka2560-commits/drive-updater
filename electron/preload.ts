@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('localUpdater', {
   usageStatus: () => ipcRenderer.invoke('usage-status'),
   getUsageNode: (root: string, path: string) => ipcRenderer.invoke('usage-node', root, path),
   listUsage: () => ipcRenderer.invoke('usage-list'),
+  listDisks: (force?: boolean) => ipcRenderer.invoke('list-disks', force === true),
   onUsageProgress: (cb: (p: unknown) => void) => {
     const listener = (_e: unknown, p: unknown) => cb(p);
     ipcRenderer.on('usage-progress', listener);

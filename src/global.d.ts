@@ -36,6 +36,7 @@ interface LocalUpdaterAPI {
   usageStatus: () => Promise<import('./types').UsageProgress | null>;
   getUsageNode: (root: string, path: string) => Promise<import('./types').UsageNode | null>;
   listUsage: () => Promise<import('./types').UsageSummary[]>;
+  listDisks: (force?: boolean) => Promise<import('./types').DiskInfo[]>;
   onUsageProgress: (cb: (p: import('./types').UsageProgress) => void) => () => void;
   onFilesChanged: (cb: () => void) => () => void;
 }

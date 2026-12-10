@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { Monitor, FileText, Download, Folder, Plus, RefreshCw, Calendar, Star, HardDrive } from 'lucide-react';
+import { Monitor, FileText, Download, Folder, Plus, RefreshCw, Calendar, Star, HardDrive, AlertTriangle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useStore } from '../storeContext';
 import type { FolderKey, PeriodFilter } from '../types';
 import type { ThemeName } from '../theme/tokens';
+import { useDisks } from '../lib/useDisks';
+import { LEVEL_COLOR, diskLevel, diskTitle, usedBytes, usedPercentLabel } from '../lib/disk';
+import { formatBytes } from '../lib/format';
+import { UsageBar } from './DiskGauge';
 
 const FOLDER_ICONS: Record<string, LucideIcon> = {
   desktop: Monitor,
@@ -202,6 +206,8 @@ export function Sidebar() {
         </div>
       </div>
 
+      <SystemDiskMeter onOpen={() => setScreen('usage')} />
+
       {/* Theme footer */}
       <div
         style={{
@@ -244,6 +250,65 @@ export function Sidebar() {
         ))}
       </div>
     </aside>
+  );
+}
+
+/** The system drive's free space, always in view; warns when another drive is nearly full too. */
+function SystemDiskMeter({ onOpen }: { onOpen: () => void }) {
+  const { disks } = useDisks();
+  const [hover, setHover] = useState(false);
+  if (!disks || disks.length === 0) return null;
+  const sys = disks.find((d) => d.system) ?? disks[0];
+  const level = diskLevel(sys);
+  const color = LEVEL_COLOR[level];
+  const others = disks.filter((d) => d !== sys && diskLevel(d) === 'critical');
+  const title = [
+    `${sys.id} ${diskTitle(sys)}: 空き ${formatBytes(sys.free)} / ${formatBytes(sys.total)}`,
+    ...others.map((d) => `⚠ ${d.id} ${diskTitle(d)} は残りわずか（空き ${formatBytes(d.free)}）`),
+    'クリックで容量分析を開く',
+  ].join('\n');
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      title={title}
+      style={{
+        display: 'block',
+        width: '100%',
+        padding: '9px 14px 10px',
+        background: hover ? 'var(--surface-hover)' : 'transparent',
+        border: 'none',
+        borderTop: '1px solid var(--border-subtle)',
+        cursor: 'pointer',
+        textAlign: 'left',
+        fontFamily: 'var(--font-sans)',
+        transition: 'background var(--dur-fast) var(--ease-out)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 11 }}>
+        <HardDrive size={12} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--text-primary)' }}>{sys.id}</span>
+        <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+          空き {formatBytes(sys.free)}
+        </span>
+        <span style={{ flex: 1 }} />
+        {others.length > 0 && <AlertTriangle size={12} color="var(--danger)" style={{ flexShrink: 0 }} />}
+        <span
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 10.5,
+            fontWeight: 600,
+            color: level === 'ok' ? 'var(--text-muted)' : color,
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {usedPercentLabel(sys)}
+        </span>
+      </div>
+      <UsageBar height={4} total={sys.total} segments={[{ value: usedBytes(sys), color }]} />
+    </button>
   );
 }
 

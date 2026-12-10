@@ -1,6 +1,6 @@
 // Fake disk-usage data for the browser preview (no Electron API), so the screen
 // can be designed and tested without scanning a real disk.
-import type { UsageAnalyzeResult, UsageNode, UsageProgress, UsageSummary } from '../types';
+import type { DiskInfo, UsageAnalyzeResult, UsageNode, UsageProgress, UsageSummary } from '../types';
 
 interface SampleDir {
   name: string;
@@ -119,7 +119,17 @@ function view(path: string): UsageNode | null {
 
 const listeners = new Set<(p: UsageProgress) => void>();
 
+// One drive per state (ok / warn-free / critical) so the browser preview shows every colour.
+const SAMPLE_DISKS: DiskInfo[] = [
+  { id: 'C:', root: 'C:\\', label: 'Windows', kind: 'local', fileSystem: 'NTFS', total: 476 * GB, free: 76.3 * GB, system: true },
+  { id: 'D:', root: 'D:\\', label: 'データ', kind: 'local', fileSystem: 'NTFS', total: 1863 * GB, free: 1101 * GB, system: false },
+  { id: 'E:', root: 'E:\\', label: 'USB メモリ', kind: 'removable', fileSystem: 'exFAT', total: 58.2 * GB, free: 4.1 * GB, system: false },
+];
+
 export const sampleUsageApi = {
+  async listDisks(): Promise<DiskInfo[]> {
+    return SAMPLE_DISKS;
+  },
   async listUsage(): Promise<UsageSummary[]> {
     const t = totals(TREE);
     return [{ root: ROOT, scannedAt, bytes: t.bytes, files: t.files }];

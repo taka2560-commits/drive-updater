@@ -11,7 +11,7 @@ import { groupByKind } from '../lib/usageKind';
 import { sampleUsageApi } from '../lib/usageSample';
 import { startFileDrag } from '../lib/drag';
 import { refreshDisks, useDisks } from '../lib/useDisks';
-import { diskForRoot } from '../lib/disk';
+import { diskForRoot, sameRoot } from '../lib/disk';
 import { DriveBreakdown, DriveSection } from '../components/DriveCards';
 import type { DiskInfo, UsageFile, UsageNode, UsageProgress, UsageSummary } from '../types';
 
@@ -179,7 +179,10 @@ export function UsageContent() {
     setReload((n) => n + 1);
   };
 
-  const selectRoot = (target: string, analyzeIfNew = true) => {
+  const selectRoot = (picked: string, analyzeIfNew = true) => {
+    // Use the saved analysis's own spelling when there is one ("c:\\" vs "C:\\"), so it opens instead of re-scanning.
+    const known = saved.find((s) => s.root === picked) ?? saved.find((s) => sameRoot(s.root, picked));
+    const target = known ? known.root : picked;
     setRoot(target);
     setPath(target);
     setError(null);
@@ -188,7 +191,10 @@ export function UsageContent() {
     } catch {
       /* ignore */
     }
-    if (analyzeIfNew && !saved.some((s) => s.root === target)) void analyze(target);
+    // Clicking the target that is already being analysed just shows its progress; re-starting would
+    // throw the scan away.
+    const alreadyRunning = running !== null && sameRoot(running, target);
+    if (analyzeIfNew && !known && !alreadyRunning) void analyze(target);
   };
 
   const pickFolder = async () => {
@@ -222,7 +228,7 @@ export function UsageContent() {
         <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '4px 0 12px' }}>
           フォルダごとのサイズ・ファイルの種類・件数を集計します。前回の結果は保存され、すぐに表示されます。
         </p>
-        {disks && disks.length > 0 && <DriveSection disks={disks} saved={saved} root={root} onSelect={(r) => selectRoot(r)} />}
+        {disks && disks.length > 0 && <DriveSection disks={disks} saved={saved} root={root} running={running} onSelect={(r) => selectRoot(r)} />}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
           {targets.map((t) => {
             const active = t.path === root;

@@ -1,11 +1,11 @@
 // PC のドライブ容量: the "この PC" drive cards on the disk-usage screen, and the whole-drive breakdown
 // (what the analysis could count vs. what it couldn't) shown when a drive itself was analysed.
 import { useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Disc3, HardDrive, Server, Usb } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Disc3, HardDrive, RefreshCw, Server, Usb } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { RingGauge, UsageBar } from './DiskGauge';
 import { formatBytes, formatDate } from '../lib/format';
-import { LEVEL_COLOR, diskLevel, diskTitle, KIND_LABEL, usedBytes, usedPercentLabel, usedRatio } from '../lib/disk';
+import { LEVEL_COLOR, diskLevel, diskTitle, KIND_LABEL, sameRoot, usedBytes, usedPercentLabel, usedRatio } from '../lib/disk';
 import type { DiskInfo, UsageSummary } from '../types';
 
 const OPEN_KEY = 'localUpdater.usageDrivesOpen';
@@ -33,17 +33,18 @@ function splitBytes(n: number): [string, string] {
   return i > 0 ? [s.slice(0, i), s.slice(i + 1)] : [s, ''];
 }
 
-const sameRoot = (a: string, b: string) => a.replace(/[\\/]+$/, '').toUpperCase() === b.replace(/[\\/]+$/, '').toUpperCase();
-
 export function DriveSection({
   disks,
   saved,
   root,
+  running,
   onSelect,
 }: {
   disks: DiskInfo[];
   saved: UsageSummary[];
   root: string | null;
+  /** Root of the analysis in progress, if any. */
+  running: string | null;
   onSelect: (root: string) => void;
 }) {
   const [open, setOpen] = useState(loadOpen);
@@ -103,6 +104,7 @@ export function DriveSection({
               disk={d}
               savedAt={saved.find((s) => sameRoot(s.root, d.root))?.scannedAt ?? null}
               active={root !== null && sameRoot(root, d.root)}
+              analyzing={running !== null && sameRoot(running, d.root)}
               onSelect={() => onSelect(d.root)}
             />
           ))}
@@ -116,11 +118,13 @@ function DriveCard({
   disk,
   savedAt,
   active,
+  analyzing,
   onSelect,
 }: {
   disk: DiskInfo;
   savedAt: number | null;
   active: boolean;
+  analyzing: boolean;
   onSelect: () => void;
 }) {
   const [hover, setHover] = useState(false);
@@ -134,7 +138,11 @@ function DriveCard({
     `${KIND_LABEL[disk.kind]}${disk.fileSystem ? ` · ${disk.fileSystem}` : ''}`,
     `使用 ${formatBytes(used)} / ${formatBytes(disk.total)}（${usedPercentLabel(disk)}）`,
     `空き ${formatBytes(disk.free)}`,
-    savedAt ? 'クリックで分析結果を表示' : 'クリックでドライブ全体を分析（数分かかることがあります）',
+    analyzing
+      ? '分析中です（上の進捗表示から中止できます）'
+      : savedAt
+        ? 'クリックで分析結果を表示'
+        : 'クリックでドライブ全体を分析（数分かかることがあります）',
   ].join('\n');
 
   return (
@@ -234,7 +242,12 @@ function DriveCard({
             </Tag>
           )}
           {level === 'warn' && <Tag tone="var(--warning)">空きが少なめ</Tag>}
-          {savedAt ? (
+          {analyzing ? (
+            <Tag tone="var(--accent)">
+              <RefreshCw size={10} style={{ animation: 'lu-spin 0.8s linear infinite' }} />
+              分析中…
+            </Tag>
+          ) : savedAt ? (
             <Tag>分析済み {formatDate(savedAt).slice(5).replace('-', '/')}</Tag>
           ) : (
             <span

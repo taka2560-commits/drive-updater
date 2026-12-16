@@ -3,14 +3,21 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { ipcMain } from 'electron';
 import { diskFromStatfs, parseCimDisks, sortDisks, type Disk } from './diskParse';
+import { createLimiter } from './limiter';
 
 const CACHE_MS = 10_000;
 /** Drive names/types come from PowerShell; re-ask that rarely and only re-read free space in between. */
 const META_MS = 5 * 60_000;
 const PS_TIMEOUT_MS = 8_000;
 const STATFS_TIMEOUT_MS = 1_500;
+/** A drive that didn't answer in time (offline network share) is left alone this long. */
+const BACKOFF_MS = 5 * 60_000;
 
+// Windows PowerShell 5.1 writes piped output in the OEM code page (CP932 on Japanese Windows), which
+// mangles Japanese volume labels and can even break the JSON (a Shift-JIS trail byte 0x5C reads as "\").
+// Switch its output to UTF-8 first and decode the bytes as UTF-8 ourselves.
 const PS_COMMAND =
+  '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; ' +
   'Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,DriveType,VolumeName,FileSystem,Size,FreeSpace | ConvertTo-Json -Compress';
 
 let cache: { at: number; disks: Disk[] } | null = null;
@@ -26,43 +33,84 @@ function powershellDisks(): Promise<Disk[] | null> {
     execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command', PS_COMMAND],
-      { windowsHide: true, timeout: PS_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
-      (err, stdout) => resolve(err ? null : parseCimDisks(String(stdout), systemDrive())),
+      { windowsHide: true, timeout: PS_TIMEOUT_MS, maxBuffer: 1024 * 1024, encoding: 'buffer' },
+      (err, stdout) => resolve(err ? null : parseCimDisks(stdout.toString('utf8'), systemDrive())),
     );
   });
 }
 
-/** statfs with a time limit: a disconnected network drive can otherwise hang for a long time. */
-function statfsWithin(root: string): Promise<fs.StatsFs | null> {
-  return Promise.race([
-    fs.promises.statfs(root).catch(() => null),
-    new Promise<null>((r) => setTimeout(() => r(null), STATFS_TIMEOUT_MS)),
-  ]);
+type Probe = { stats: fs.StatsFs } | 'error' | 'timeout';
+
+/** At most one statfs per drive at a time: a timed-out call keeps a threadpool thread until it returns. */
+const pending = new Map<string, Promise<fs.StatsFs | 'error'>>();
+const backoffUntil = new Map<string, number>();
+
+/**
+ * statfs with a time limit. 'error' = the drive answered that it isn't there (unplugged, no medium);
+ * 'timeout' = it didn't answer in time, so it is skipped for a while instead of piling up calls.
+ */
+export function probe(root: string): Promise<Probe> {
+  const until = backoffUntil.get(root);
+  if (until !== undefined && Date.now() < until) return Promise.resolve('timeout');
+  let call = pending.get(root);
+  if (!call) {
+    call = fs.promises
+      .statfs(root)
+      .then(
+        (s): fs.StatsFs | 'error' => {
+          backoffUntil.delete(root);
+          return s;
+        },
+        (): 'error' => 'error',
+      )
+      .finally(() => pending.delete(root));
+    pending.set(root, call);
+  }
+  const running = call;
+  return new Promise<Probe>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      backoffUntil.set(root, Date.now() + BACKOFF_MS);
+      resolve('timeout');
+    }, STATFS_TIMEOUT_MS);
+    void running.then((r) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(r === 'error' ? 'error' : { stats: r });
+    });
+  });
 }
+
+const probeLimit = createLimiter(4);
 
 /** Fallback when PowerShell is unavailable: probe C: … Z: directly (no labels or drive types). */
 async function probeLetters(): Promise<Disk[]> {
   const sys = systemDrive();
   const letters = 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const found = await Promise.all(
-    letters.map(async (l) => {
-      const id = `${l}:`;
-      const s = await statfsWithin(`${id}\\`);
-      return s ? diskFromStatfs(id, `${id}\\`, s, id === sys) : null;
-    }),
+    letters.map((l) =>
+      probeLimit(async () => {
+        const id = `${l}:`;
+        const p = await probe(`${id}\\`);
+        return typeof p === 'object' ? diskFromStatfs(id, `${id}\\`, p.stats, id === sys) : null;
+      }),
+    ),
   );
   return sortDisks(found.filter((d): d is Disk => d !== null));
 }
 
 /** Fresh size / free numbers for drives we already know (cheap: one statfs each). */
-async function refreshNumbers(known: Disk[]): Promise<Disk[]> {
+export async function refreshNumbers(known: Disk[]): Promise<Disk[]> {
   const updated = await Promise.all(
     known.map(async (d) => {
-      const s = await statfsWithin(d.root);
-      const n = s ? diskFromStatfs(d.id, d.root, s, d.system) : null;
-      if (n) return { ...d, total: n.total, free: n.free };
-      // A pulled USB stick / ejected disc is gone; a slow network drive keeps its last numbers.
-      return d.kind === 'removable' || d.kind === 'optical' ? null : d;
+      const p = await probe(d.root);
+      if (p === 'timeout') return d; // slow or offline (network share): keep the last numbers
+      const n = p === 'error' ? null : diskFromStatfs(d.id, d.root, p.stats, d.system);
+      // It answered "not here" (an unplugged USB HDD / stick, an ejected disc): drop it.
+      return n ? { ...d, total: n.total, free: n.free } : null;
     }),
   );
   return updated.filter((d): d is Disk => d !== null);
@@ -76,8 +124,8 @@ async function readDisks(): Promise<Disk[]> {
     meta = { at: Date.now(), disks };
     return disks;
   }
-  const s = await statfsWithin('/');
-  const d = s ? diskFromStatfs('/', '/', s, true) : null;
+  const p = await probe('/');
+  const d = typeof p === 'object' ? diskFromStatfs('/', '/', p.stats, true) : null;
   return d ? [{ ...d, kind: 'local' }] : [];
 }
 

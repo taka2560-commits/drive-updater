@@ -45,6 +45,16 @@ describe('parseCimDisks', () => {
     expect(disks[0]).toMatchObject({ total: 300, free: 300, system: false });
   });
 
+  it('reads Japanese volume labels (UTF-8, possibly with a BOM)', () => {
+    const json =
+      '\uFEFF' +
+      JSON.stringify([
+        { DeviceID: 'E:', DriveType: 2, VolumeName: 'ソフト', FileSystem: 'FAT32', Size: 100, FreeSpace: 50 },
+        { DeviceID: 'D:', DriveType: 3, VolumeName: '表計算データ', FileSystem: 'NTFS', Size: 100, FreeSpace: 50 },
+      ]);
+    expect(parseCimDisks(json)?.map((d) => d.label)).toEqual(['表計算データ', 'ソフト']);
+  });
+
   it('returns [] for no output and null for text that is not JSON', () => {
     expect(parseCimDisks('')).toEqual([]);
     expect(parseCimDisks('  \r\n')).toEqual([]);

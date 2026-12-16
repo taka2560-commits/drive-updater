@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diskForRoot, diskLevel, diskTitle, isDriveRoot, usedPercentLabel } from './disk';
+import { diskForRoot, diskLevel, diskTitle, isDriveRoot, sameRoot, usedPercentLabel } from './disk';
 import type { DiskInfo } from '../types';
 
 const GB = 1024 ** 3;
@@ -30,6 +30,19 @@ describe('diskLevel', () => {
     expect(diskLevel(disk(16 * GB, 9.9 * GB))).toBe('critical');
     expect(diskLevel(disk(64 * GB, 10 * GB))).toBe('warn');
   });
+  it('never warns about a disc: it is read-only and always full', () => {
+    expect(diskLevel(disk(4.7 * GB, 0, { kind: 'optical', system: false }))).toBe('ok');
+  });
+  it('judges USB sticks and shares by how full they are, not by the 10 GB rule', () => {
+    const usb = (total: number, free: number) => disk(total, free, { kind: 'removable', system: false });
+    expect(diskLevel(usb(8 * GB, 7.9 * GB))).toBe('ok');
+    expect(diskLevel(usb(64 * GB, 9 * GB))).toBe('warn');
+    expect(diskLevel(usb(64 * GB, 3 * GB))).toBe('critical');
+    expect(diskLevel(disk(2 * GB, 1 * GB, { kind: 'network', system: false }))).toBe('ok');
+  });
+  it('keeps the 10 GB rule for the system drive whatever its kind', () => {
+    expect(diskLevel(disk(64 * GB, 9 * GB, { kind: 'unknown', system: true }))).toBe('critical');
+  });
 });
 
 describe('labels', () => {
@@ -47,6 +60,13 @@ describe('labels', () => {
 });
 
 describe('drive roots', () => {
+  it('compares roots ignoring case and a trailing separator', () => {
+    expect(sameRoot('c:\\', 'C:')).toBe(true);
+    expect(sameRoot('C:\\', 'C:\\')).toBe(true);
+    expect(sameRoot('D:\\', 'C:\\')).toBe(false);
+    expect(sameRoot('/', '/')).toBe(true);
+    expect(sameRoot('C:\\Users', 'C:\\')).toBe(false);
+  });
   it('recognises drive tops only', () => {
     expect(isDriveRoot('C:\\')).toBe(true);
     expect(isDriveRoot('d:')).toBe(true);

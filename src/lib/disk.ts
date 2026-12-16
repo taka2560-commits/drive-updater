@@ -10,10 +10,16 @@ export const LOW_FREE_BYTES = 10 * GB;
 export const usedBytes = (d: Pick<DiskInfo, 'total' | 'free'>) => Math.max(0, d.total - d.free);
 export const usedRatio = (d: Pick<DiskInfo, 'total' | 'free'>) => (d.total > 0 ? usedBytes(d) / d.total : 0);
 
-/** 90 % used or under 10 GB free → critical; 80 % used → warn. */
-export function diskLevel(d: Pick<DiskInfo, 'total' | 'free'>): DiskLevel {
+/**
+ * 90 % used → critical; 80 % used → warn. A fixed (local / system) drive is also critical under
+ * 10 GB free whatever its size. Optical drives never warn: a disc is read-only and always "full", and
+ * a small USB stick or share shouldn't be flagged just for being small.
+ */
+export function diskLevel(d: Pick<DiskInfo, 'total' | 'free'> & Partial<Pick<DiskInfo, 'kind' | 'system'>>): DiskLevel {
+  if (d.kind === 'optical') return 'ok';
   const r = usedRatio(d);
-  if (r >= 0.9 || d.free < LOW_FREE_BYTES) return 'critical';
+  const fixed = d.system === true || d.kind === undefined || d.kind === 'local';
+  if (r >= 0.9 || (fixed && d.free < LOW_FREE_BYTES)) return 'critical';
   if (r >= 0.8) return 'warn';
   return 'ok';
 }
@@ -50,8 +56,12 @@ export function isDriveRoot(p: string): boolean {
   return /^[A-Za-z]:[\\/]?$/.test(p) || p === '/';
 }
 
-/** The drive in `disks` that a path is the root of, comparing case-insensitively without the trailing separator. */
+const normRoot = (s: string) => (s.length > 1 ? s.replace(/[\\/]+$/, '') : s).toUpperCase();
+
+/** Same drive / folder root, ignoring case and a trailing separator ("c:\\" = "C:"). */
+export const sameRoot = (a: string, b: string) => normRoot(a) === normRoot(b);
+
+/** The drive in `disks` that a path is the root of. */
 export function diskForRoot(disks: DiskInfo[], p: string): DiskInfo | undefined {
-  const norm = (s: string) => (s.length > 1 ? s.replace(/[\\/]+$/, '') : s).toUpperCase();
-  return disks.find((d) => norm(d.root) === norm(p));
+  return disks.find((d) => sameRoot(d.root, p));
 }

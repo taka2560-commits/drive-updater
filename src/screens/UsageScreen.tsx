@@ -182,7 +182,9 @@ export function UsageContent() {
   const selectRoot = (picked: string, analyzeIfNew = true) => {
     // Use the saved analysis's own spelling when there is one ("c:\\" vs "C:\\"), so it opens instead of re-scanning.
     const known = saved.find((s) => s.root === picked) ?? saved.find((s) => sameRoot(s.root, picked));
-    const target = known ? known.root : picked;
+    // Likewise follow the spelling of a scan in progress, so its progress and result show up here.
+    const alreadyRunning = running !== null && sameRoot(running, picked);
+    const target = known ? known.root : alreadyRunning ? running : picked;
     setRoot(target);
     setPath(target);
     setError(null);
@@ -193,7 +195,6 @@ export function UsageContent() {
     }
     // Clicking the target that is already being analysed just shows its progress; re-starting would
     // throw the scan away.
-    const alreadyRunning = running !== null && sameRoot(running, target);
     if (analyzeIfNew && !known && !alreadyRunning) void analyze(target);
   };
 
@@ -206,7 +207,7 @@ export function UsageContent() {
   const targets = useMemo(() => {
     const list = folders.map((f) => ({ path: f.path, label: f.label }));
     for (const s of saved) {
-      if (list.some((t) => t.path === s.root) || diskForRoot(disks ?? [], s.root)) continue;
+      if (list.some((t) => sameRoot(t.path, s.root)) || diskForRoot(disks ?? [], s.root)) continue;
       list.push({ path: s.root, label: rootLabel(s.root) });
     }
     return list;
@@ -215,7 +216,7 @@ export function UsageContent() {
   // The drive this view is the top of, if any (for the used / counted / free breakdown).
   const viewDisk: DiskInfo | undefined = node && node.path === node.root ? diskForRoot(disks ?? [], node.root) : undefined;
 
-  const isRunningHere = running !== null && running === root;
+  const isRunningHere = running !== null && root !== null && sameRoot(running, root);
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
@@ -231,7 +232,7 @@ export function UsageContent() {
         {disks && disks.length > 0 && <DriveSection disks={disks} saved={saved} root={root} running={running} onSelect={(r) => selectRoot(r)} />}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
           {targets.map((t) => {
-            const active = t.path === root;
+            const active = root !== null && sameRoot(t.path, root);
             return (
               <button
                 key={t.path}

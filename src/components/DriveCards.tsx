@@ -305,7 +305,7 @@ export function DriveBreakdown({ disk, counted }: { disk: DiskInfo; counted: num
   const rows: { color: string; hatched?: boolean; label: string; note: string; bytes: number }[] = [
     { color: 'var(--accent)', label: '分析で集計したファイル', note: '下の一覧に出るもの', bytes: known },
     { color: 'var(--text-muted)', hatched: true, label: '集計できなかった使用領域', note: 'システム・アクセスできないフォルダなど', bytes: other },
-    { color: 'var(--surface-hover)', label: '空き', note: LEVEL_NOTE[level], bytes: disk.free },
+    { color: 'var(--surface-hover)', label: '空き', note: disk.kind === 'optical' ? '光学ディスク' : LEVEL_NOTE[level], bytes: disk.free },
   ];
   return (
     <section

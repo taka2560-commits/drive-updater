@@ -39,47 +39,57 @@ function powershellDisks(): Promise<Disk[] | null> {
   });
 }
 
-type Probe = { stats: fs.StatsFs } | 'error' | 'timeout';
+type Answer = { stats: fs.StatsFs } | 'gone' | 'error';
+type Probe = Answer | 'timeout';
+
+/** "There is no such drive", as opposed to one that is there but can't be read right now. */
+const GONE_CODES = new Set(['ENOENT', 'ENODEV', 'ENXIO']);
 
 /** At most one statfs per drive at a time: a timed-out call keeps a threadpool thread until it returns. */
-const pending = new Map<string, Promise<fs.StatsFs | 'error'>>();
+const pending = new Map<string, Promise<Answer>>();
 const backoffUntil = new Map<string, number>();
+/** What each drive last said, including answers that came after the time limit. */
+const lastAnswer = new Map<string, Answer>();
 
-/**
- * statfs with a time limit. 'error' = the drive answered that it isn't there (unplugged, no medium);
- * 'timeout' = it didn't answer in time, so it is skipped for a while instead of piling up calls.
- */
-export function probe(root: string): Promise<Probe> {
-  const until = backoffUntil.get(root);
-  if (until !== undefined && Date.now() < until) return Promise.resolve('timeout');
+/** Forget earlier timeouts and answers, so every drive is really asked again. */
+export function resetProbes() {
+  backoffUntil.clear();
+  lastAnswer.clear();
+}
+
+function ask(root: string): Promise<Answer> {
   let call = pending.get(root);
   if (!call) {
     call = fs.promises
       .statfs(root)
       .then(
-        (s): fs.StatsFs | 'error' => {
-          backoffUntil.delete(root);
-          return s;
-        },
-        (): 'error' => 'error',
+        (stats): Answer => ({ stats }),
+        (e: NodeJS.ErrnoException): Answer => (GONE_CODES.has(e?.code ?? '') ? 'gone' : 'error'),
       )
-      .finally(() => pending.delete(root));
+      .then((answer) => {
+        pending.delete(root);
+        lastAnswer.set(root, answer);
+        // A definite answer, even a late one, ends the back-off; a failing share keeps it.
+        if (answer !== 'error') backoffUntil.delete(root);
+        return answer;
+      });
     pending.set(root, call);
   }
-  const running = call;
+  return call;
+}
+
+/** statfs with a time limit. A drive that doesn't answer in time is skipped for a while. */
+export function probe(root: string): Promise<Probe> {
+  const until = backoffUntil.get(root);
+  if (until !== undefined && Date.now() < until) return Promise.resolve('timeout');
   return new Promise<Probe>((resolve) => {
-    let settled = false;
     const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
       backoffUntil.set(root, Date.now() + BACKOFF_MS);
       resolve('timeout');
     }, STATFS_TIMEOUT_MS);
-    void running.then((r) => {
-      if (settled) return;
-      settled = true;
+    void ask(root).then((answer) => {
       clearTimeout(timer);
-      resolve(r === 'error' ? 'error' : { stats: r });
+      resolve(answer);
     });
   });
 }
@@ -107,10 +117,16 @@ export async function refreshNumbers(known: Disk[]): Promise<Disk[]> {
   const updated = await Promise.all(
     known.map(async (d) => {
       const p = await probe(d.root);
-      if (p === 'timeout') return d; // slow or offline (network share): keep the last numbers
-      const n = p === 'error' ? null : diskFromStatfs(d.id, d.root, p.stats, d.system);
-      // It answered "not here" (an unplugged USB HDD / stick, an ejected disc): drop it.
-      return n ? { ...d, total: n.total, free: n.free } : null;
+      if (typeof p === 'object') {
+        const n = diskFromStatfs(d.id, d.root, p.stats, d.system);
+        return n ? { ...d, total: n.total, free: n.free } : null;
+      }
+      // Too slow this time: go by what it last said, which may have arrived after the limit.
+      const answer = p === 'timeout' ? lastAnswer.get(d.root) : p;
+      // Unplugged: drop it. An ejected disc or card reports assorted errors, so any failure counts
+      // there; a fixed or network drive that is merely unreadable keeps its last numbers.
+      const gone = answer === 'gone' || (answer === 'error' && (d.kind === 'removable' || d.kind === 'optical'));
+      return gone ? null : d;
     }),
   );
   return updated.filter((d): d is Disk => d !== null);
@@ -118,8 +134,15 @@ export async function refreshNumbers(known: Disk[]): Promise<Disk[]> {
 
 async function readDisks(): Promise<Disk[]> {
   if (process.platform === 'win32') {
-    if (meta && Date.now() - meta.at < META_MS) return refreshNumbers(meta.disks);
+    if (meta && Date.now() - meta.at < META_MS) {
+      const known = meta;
+      const fresh = await refreshNumbers(known.disks);
+      // Remember the new numbers, but keep missing drives so a re-plugged one comes back.
+      known.disks = known.disks.map((d) => fresh.find((f) => f.id === d.id) ?? d);
+      return fresh;
+    }
     const viaPs = await powershellDisks();
+    lastAnswer.clear(); // the new list is the truth now, not what a drive said before
     const disks = viaPs && viaPs.length > 0 ? viaPs : await probeLetters();
     meta = { at: Date.now(), disks };
     return disks;
@@ -134,7 +157,10 @@ async function readDisks(): Promise<Disk[]> {
  * freeing space, so the numbers move at once and a newly plugged-in drive shows up.
  */
 export function listDisks(force = false): Promise<Disk[]> {
-  if (force) meta = null;
+  if (force) {
+    meta = null;
+    resetProbes();
+  }
   if (!force && cache && Date.now() - cache.at < CACHE_MS) return Promise.resolve(cache.disks);
   inFlight ??= readDisks()
     .then((disks) => {

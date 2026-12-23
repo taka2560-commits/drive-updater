@@ -56,9 +56,13 @@ export function isDriveRoot(p: string): boolean {
   return /^[A-Za-z]:[\\/]?$/.test(p) || p === '/';
 }
 
-const normRoot = (s: string) => (s.length > 1 ? s.replace(/[\\/]+$/, '') : s).toUpperCase();
+/** Windows paths ignore case; "/home/a" and "/home/A" are different folders. */
+const normRoot = (s: string) => {
+  const t = s.length > 1 ? s.replace(/[\\/]+$/, '') : s;
+  return /^([A-Za-z]:|\\\\)/.test(t) ? t.toUpperCase() : t;
+};
 
-/** Same drive / folder root, ignoring case and a trailing separator ("c:\\" = "C:"). */
+/** Same drive / folder root, ignoring a trailing separator and, on Windows paths, case ("c:\\" = "C:"). */
 export const sameRoot = (a: string, b: string) => normRoot(a) === normRoot(b);
 
 /** The drive in `disks` that a path is the root of. */

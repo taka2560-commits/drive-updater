@@ -65,6 +65,9 @@ describe('drive roots', () => {
     expect(sameRoot('C:\\', 'C:\\')).toBe(true);
     expect(sameRoot('D:\\', 'C:\\')).toBe(false);
     expect(sameRoot('/', '/')).toBe(true);
+    expect(sameRoot('C:\\Data', 'c:\\data\\')).toBe(true);
+    expect(sameRoot('\\\\nas\\Share', '\\\\NAS\\share')).toBe(true);
+    expect(sameRoot('/home/u/Data', '/home/u/data')).toBe(false); // case matters off Windows
     expect(sameRoot('C:\\Users', 'C:\\')).toBe(false);
   });
   it('recognises drive tops only', () => {

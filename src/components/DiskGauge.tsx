@@ -113,6 +113,7 @@ export function UsageBar({ segments, total, height = 6 }: { segments: BarSegment
   const shown = useAnimatedValue(1);
   return (
     <div
+      className="lu-bar"
       style={{
         display: 'flex',
         height,
@@ -128,6 +129,8 @@ export function UsageBar({ segments, total, height = 6 }: { segments: BarSegment
           title={s.title}
           style={{
             width: `${widths[i] * shown}%`,
+            // Lets a theme stretch one gradient over the whole bar instead of each segment.
+            ['--share' as string]: widths[i],
             height: '100%',
             flexShrink: 0,
             background: s.hatched

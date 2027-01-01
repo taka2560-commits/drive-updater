@@ -43,6 +43,8 @@ export function EmptyState({ variant, query, onPrimary, onSecondary }: EmptyStat
 
   return (
     <div
+      className="lu-empty"
+      data-word={variant === 'search' ? 'NOT FOUND' : variant === 'starred' ? 'NO STARS' : 'NO FILES'}
       style={{
         flex: 1,
         display: 'flex',

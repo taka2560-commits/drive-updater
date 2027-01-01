@@ -35,11 +35,16 @@ export function FileTypeBadge({
   size?: number;
   showLabel?: boolean;
 }) {
-  const k = KINDS[kindOf(ext ?? '')];
+  const kind = kindOf(ext ?? '');
+  const k = KINDS[kind];
   const label = ext ? ext.toUpperCase().slice(0, 4) : k.label;
 
   return (
     <div
+      className="lu-type"
+      data-kind={kind}
+      // Midnight shows the kind as a word on a coloured plate instead of the icon.
+      data-word={kind === 'other' ? label : k.label}
       style={{
         width: size,
         height: size,

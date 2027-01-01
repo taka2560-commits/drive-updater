@@ -4,7 +4,7 @@ import { useStore } from '../storeContext';
 import { formatBytes } from '../lib/format';
 
 export function StatusBar() {
-  const { filteredFiles, folders, lastScanAt, notice } = useStore();
+  const { filteredFiles, folders, lastScanAt, notice, isScanning, theme } = useStore();
 
   const fileCount = filteredFiles.filter((f) => !f.isDir).length;
   const totalBytes = useMemo(
@@ -19,6 +19,7 @@ export function StatusBar() {
 
   return (
     <div
+      className="lu-status"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -37,6 +38,8 @@ export function StatusBar() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
         <Folder size={11} />
         <span>監視中: {folderCount} フォルダ</span>
+        {/* Shown only when a scan takes a moment, so the watcher's quick rescans don't flicker. */}
+        {theme === 'midnight' && isScanning && <i className="lu-scanbar" aria-hidden />}
       </div>
       <div style={{ flex: 1, display: 'flex', justifyContent: 'center', gap: 12, minWidth: 0 }}>
         {notice ? (

@@ -20,6 +20,7 @@ export function Window({
       }}
     >
       <div
+        className="lu-titlebar"
         style={{
           height: 'var(--titlebar-height)',
           background: 'var(--bg-titlebar)',

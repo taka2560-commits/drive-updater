@@ -11,6 +11,7 @@ export function UpdateBanner() {
   return (
     <div
       role="status"
+      className="lu-banner"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -28,6 +29,7 @@ export function UpdateBanner() {
         新しいバージョン <b>v{update.version}</b> の準備ができました。再起動すると更新されます（終了時にも自動で更新されます）。
       </span>
       <button
+        className="lu-chip"
         onClick={() => void window.localUpdater?.installUpdate()}
         style={{
           padding: '4px 12px',

@@ -2,6 +2,7 @@ import { FolderTree } from 'lucide-react';
 import { useStore } from '../storeContext';
 import { TYPE_CHIPS } from '../lib/fileType';
 import type { SortKey } from '../types';
+import { captureRows } from '../lib/flip';
 
 const SORT_LABELS: Record<SortKey, string> = {
   modified: '更新日',
@@ -23,6 +24,7 @@ export function FilterBar() {
 
   return (
     <div
+      className="lu-filters"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -52,7 +54,12 @@ export function FilterBar() {
         return (
           <button
             key={chip.key}
-            onClick={() => setTypeFilter(chip.key)}
+            className="lu-chip"
+            aria-pressed={selected}
+            onClick={() => {
+              captureRows();
+              setTypeFilter(chip.key);
+            }}
             disabled={disabled}
             style={{
               display: 'inline-flex',
@@ -84,6 +91,7 @@ export function FilterBar() {
       <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
       {/* Include sub-folders: turns the list into a cross-folder "recently updated" view */}
       <button
+        className="lu-chip"
         onClick={() => setRecursive(!recursive)}
         aria-pressed={recursive}
         title="サブフォルダ内のファイルもまとめて表示します（深い階層の変更は、ウィンドウを開き直したときや定期的に反映されます）"
@@ -108,6 +116,7 @@ export function FilterBar() {
       {/* Sort control: pick a key; picking the active key flips the direction */}
       <div
         role="group"
+        className="lu-sort"
         aria-label="並び替え"
         style={{
           display: 'inline-flex',
@@ -121,7 +130,11 @@ export function FilterBar() {
           return (
             <button
               key={k}
-              onClick={() => toggleSort(k)}
+              className="lu-chip"
+              onClick={() => {
+                captureRows();
+                toggleSort(k);
+              }}
               aria-pressed={active}
               style={{
                 padding: '4px 10px',

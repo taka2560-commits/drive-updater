@@ -50,7 +50,7 @@ const signedBytes = (d: number) => (d > 0 ? `+${formatBytes(d)}` : d < 0 ? `−$
 const extOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '');
 
 export function UsageContent() {
-  const { folders } = useStore();
+  const { folders, theme } = useStore();
   const [root, setRoot] = useState<string | null>(loadRoot);
   const [path, setPath] = useState<string | null>(root);
   const [saved, setSaved] = useState<UsageSummary[]>([]);
@@ -236,6 +236,8 @@ export function UsageContent() {
             return (
               <button
                 key={t.path}
+                className="lu-chip"
+                aria-pressed={active}
                 onClick={() => selectRoot(t.path)}
                 title={t.path}
                 style={{
@@ -283,6 +285,7 @@ export function UsageContent() {
           {isRunningHere ? (
             <>
               <RefreshCw size={13} style={{ animation: 'lu-spin 0.8s linear infinite', flexShrink: 0 }} color="var(--accent)" />
+              {theme === 'midnight' && <i className="lu-stripes" aria-hidden />}
               <span style={{ fontWeight: 600, color: 'var(--text-primary)', flexShrink: 0 }}>
                 {progress?.phase === 'dups'
                   ? `重複を確認中… ${(progress.files ?? 0).toLocaleString('ja-JP')} / ${(progress.total ?? 0).toLocaleString('ja-JP')} 件`
@@ -290,6 +293,7 @@ export function UsageContent() {
               </span>
               <span
                 title={progress?.current}
+                className="lu-path"
                 style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}
               >
                 {progress?.current}
@@ -503,7 +507,7 @@ function NodeView({
               <Empty>ファイルがありません</Empty>
             ) : (
               <>
-                <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', background: 'var(--surface-hover)', margin: '4px 0 12px' }}>
+                <div className="lu-bar" style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', background: 'var(--surface-hover)', margin: '4px 0 12px' }}>
                   {kinds.map((k) => (
                     <div key={k.kind} title={`${k.label} ${formatBytes(k.bytes)}`} style={{ width: `${pct(k.bytes, node.bytes)}%`, background: k.color }} />
                   ))}
@@ -649,7 +653,7 @@ function Crumb({ label, title, onClick }: { label: string; title: string; onClic
 
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div style={{ flex: '1 1 150px', padding: '10px 14px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+    <div className="lu-stat" style={{ flex: '1 1 150px', padding: '10px 14px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 3 }}>{label}</div>
       <div style={{ fontSize: 18, fontWeight: 700, color: accent ? 'var(--accent)' : 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
@@ -658,7 +662,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
 
 function Card({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section style={{ background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '12px 14px' }}>
+    <section className="lu-card" style={{ background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
         <h2 style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{title}</h2>
         {note && <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{note}</span>}
@@ -696,6 +700,8 @@ function BarRow({
   const [hover, setHover] = useState(false);
   return (
     <div
+      className="lu-usage-row"
+      data-click={onClick ? true : undefined}
       onClick={onClick}
       onContextMenu={onContextMenu}
       onMouseEnter={() => setHover(true)}
@@ -728,7 +734,7 @@ function BarRow({
             </span>
           )}
         </div>
-        <div style={{ height: 5, borderRadius: 3, background: 'var(--surface-hover)', marginTop: 4, overflow: 'hidden' }}>
+        <div className="lu-bar" style={{ height: 5, borderRadius: 3, background: 'var(--surface-hover)', marginTop: 4, overflow: 'hidden' }}>
           <div style={{ width: `${pct(bytes, total)}%`, height: '100%', background: muted ? 'var(--text-muted)' : 'var(--accent)', borderRadius: 3 }} />
         </div>
       </div>

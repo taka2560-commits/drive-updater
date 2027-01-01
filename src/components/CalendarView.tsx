@@ -121,7 +121,7 @@ export function CalendarView() {
       {/* Calendar grid */}
       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
         {/* Title + legend */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 14 }}>
+        <div className="lu-month" style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 14 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <MonthButton label="前の月" onClick={() => shiftMonth(-1)}>
               <ChevronLeft size={16} />
@@ -133,6 +133,7 @@ export function CalendarView() {
               <ChevronRight size={16} />
             </MonthButton>
             <button
+              className="lu-chip"
               onClick={thisMonth}
               style={{
                 marginLeft: 6,
@@ -208,6 +209,11 @@ export function CalendarView() {
             return (
               <button
                 key={c.day}
+                className="lu-cell"
+                data-on={focused || undefined}
+                data-today={c.isToday || undefined}
+                data-level={c.level}
+                aria-pressed={focused}
                 onClick={() => setFocusDay(c.day!)}
                 style={{
                   position: 'relative',
@@ -261,6 +267,7 @@ export function CalendarView() {
 
       {/* Side panel */}
       <aside
+        className="lu-card"
         style={{
           background: 'var(--surface)',
           border: '1px solid var(--border-subtle)',
@@ -269,10 +276,10 @@ export function CalendarView() {
           overflow: 'auto',
         }}
       >
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 4 }}>
+        <div className="lu-heading" style={{ fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 4 }}>
           {month + 1} 月 {focusDay} 日
         </div>
-        <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.01em', marginBottom: 6, color: 'var(--text-primary)' }}>
+        <div className="lu-figure" style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.01em', marginBottom: 6, color: 'var(--text-primary)' }}>
           {focusFiles.length}
           <span style={{ fontSize: 13, fontWeight: 400, marginLeft: 4, color: 'var(--text-muted)' }}>件の更新</span>
         </div>
@@ -280,7 +287,7 @@ export function CalendarView() {
           合計 {formatBytes(focusFiles.reduce((s, f) => s + f.sizeBytes, 0))}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="lu-rows" key={`${year}-${month}-${focusDay}`} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {focusFiles.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 0' }}>
               この日の更新はありません。
@@ -316,6 +323,7 @@ export function CalendarView() {
 function MonthButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
+      className="lu-round"
       onClick={onClick}
       aria-label={label}
       title={label}
@@ -352,6 +360,7 @@ function SidePanelRow({
   const [hover, setHover] = useState(false);
   return (
     <div
+      className="lu-row lu-tall"
       onClick={onSelect}
       onDoubleClick={() => window.localUpdater?.openPath(file.path)}
       title="ダブルクリックで開く"
@@ -400,6 +409,7 @@ function SidePanelRow({
 function SummaryChip({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div
+      className="lu-stat"
       style={{
         flex: 1,
         padding: '8px 12px',

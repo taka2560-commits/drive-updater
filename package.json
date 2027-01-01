@@ -1,7 +1,7 @@
 {
   "name": "drive-updater",
   "private": true,
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "ローカルの最近更新されたファイルを一覧表示するデスクトップアプリ",
   "author": "taka2560-commits",
   "type": "module",
@@ -16,9 +16,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@fontsource/anton": "^6.0.2",
     "@fontsource/inter": "^5.2.8",
     "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/m-plus-1": "^6.0.1",
     "@fontsource/noto-sans-jp": "^5.2.9",
+    "@fontsource/russo-one": "^6.0.0",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

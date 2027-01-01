@@ -13,7 +13,7 @@ import type { FileEntry } from '../types';
 
 const MAX_CARDS = 300;
 
-export function FileGroupList() {
+export function FileGroupList({ arrived }: { arrived: ReadonlySet<string> }) {
   const {
     filteredFiles,
     folders,
@@ -55,11 +55,12 @@ export function FileGroupList() {
   };
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', padding: '16px 32px 32px' }}>
-      <div style={{ position: 'relative', paddingLeft: 32 }}>
+    <div className="lu-scroll" data-menu={menu ? true : undefined} style={{ flex: 1, overflowY: 'auto', padding: '16px 32px 32px' }}>
+      <div className="lu-timeline" style={{ position: 'relative', paddingLeft: 32 }}>
         {/* Vertical rail */}
         <div
           aria-hidden
+          className="lu-rail"
           style={{
             position: 'absolute',
             left: 10,
@@ -110,6 +111,8 @@ export function FileGroupList() {
                 key={f.path}
                 file={f}
                 folderLabel={whereOf(f)}
+                arrived={arrived.has(f.path)}
+                inMenu={menu?.file.path === f.path}
                 starred={isStarred(f.path)}
                 onSelect={() => selectOne(f.path)}
                 onToggleStar={() => toggleStar(f.path)}
@@ -174,6 +177,8 @@ function TimelineSection({
         }}
       >
         <span
+          className="lu-node"
+          data-on={isToday || undefined}
           style={{
             width: 22,
             height: 22,
@@ -194,6 +199,7 @@ function TimelineSection({
         </span>
         <div style={{ marginLeft: 12, display: 'flex', alignItems: 'baseline', gap: 8 }}>
           <span
+            className="lu-heading"
             style={{
               fontSize: 13,
               fontWeight: 600,
@@ -225,10 +231,15 @@ function TimelineFileCard({
   onToggleStar,
   onContextMenu,
   onDragStart,
+  arrived,
+  inMenu,
 }: {
   file: FileEntry;
   folderLabel: string;
   starred: boolean;
+  arrived: boolean;
+  /** Its context menu is open (Midnight dims the other cards). */
+  inMenu: boolean;
   onSelect: () => void;
   onToggleStar: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
@@ -239,6 +250,9 @@ function TimelineFileCard({
 
   return (
     <article
+      className="lu-row lu-tall"
+      data-arrived={arrived || undefined}
+      data-me={inMenu || undefined}
       onClick={onSelect}
       onDoubleClick={() => window.localUpdater?.openPath(file.path)}
       onContextMenu={onContextMenu}
@@ -281,6 +295,7 @@ function TimelineFileCard({
           </span>
           {recent && (
             <span
+              className="lu-new"
               style={{
                 fontSize: 9,
                 fontFamily: 'var(--font-mono)',
@@ -297,6 +312,7 @@ function TimelineFileCard({
           )}
         </div>
         <div
+          className="lu-where"
           style={{
             fontSize: 11,
             color: 'var(--text-muted)',
@@ -312,6 +328,7 @@ function TimelineFileCard({
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button
+          className="lu-star"
           onClick={(e) => { e.stopPropagation(); onToggleStar(); }}
           aria-label={starred ? 'スターを外す' : 'スターを付ける'}
           style={{
@@ -355,6 +372,7 @@ function FolderCard({
   const [hover, setHover] = useState(false);
   return (
     <article
+      className="lu-row lu-tall"
       onClick={onOpen}
       onContextMenu={onContextMenu}
       draggable

@@ -3,7 +3,9 @@ import { Palette, Filter, FolderPlus, Info, Check, Folder, Plus, X, ExternalLink
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '../components/ui';
 import { useStore } from '../storeContext';
-import { THEMES, THEME_LABELS, THEME_SUBTITLES, type ThemeName } from '../theme/tokens';
+import { THEMES, THEME_LABELS, THEME_ORDER, THEME_SUBTITLES, type ThemeName } from '../theme/tokens';
+import { MOTION_LEVELS, setMotion, useMotionSettings } from '../lib/motion';
+import { Plate } from '../components/midnight/Plate';
 import type { SettingsTab, UpdateState } from '../types';
 import { useUpdateState } from '../lib/useUpdate';
 import { formatDateTime } from '../lib/format';
@@ -45,11 +47,15 @@ export function SettingsContent() {
         >
           設定項目
         </div>
+        <div className="lu-plates lu-settings-nav">
+        <Plate at={settingsTab} />
         {TABS.map((t) => {
           const active = settingsTab === t.key;
           return (
             <div
               key={t.key}
+              className="lu-nav-item"
+              data-plate-on={active || undefined}
               onClick={() => setSettingsTab(t.key)}
               role="button"
               tabIndex={0}
@@ -73,6 +79,7 @@ export function SettingsContent() {
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Content */}
@@ -98,18 +105,58 @@ function AppearanceTab() {
 
       <div style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-brand)', margin: '0 0 4px' }}>
-          テーマ <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>— 3モードから選択</span>
+          テーマ <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>— {THEME_ORDER.length}つから選択</span>
         </h2>
         <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: '0 0 12px' }}>
           クリックで即座にアプリ全体の配色が切り替わります。
         </p>
         <div style={{ display: 'flex', gap: 10 }}>
-          {(['earth', 'night', 'light'] as ThemeName[]).map((t) => (
+          {THEME_ORDER.map((t) => (
             <ThemeCard key={t} name={t} selected={theme === t} onSelect={() => setTheme(t)} />
           ))}
         </div>
       </div>
+
+      {theme === 'midnight' && <MotionRows />}
     </>
+  );
+}
+
+/** How much the Midnight theme moves. The other themes have nothing to set here. */
+function MotionRows() {
+  const { level, drift } = useMotionSettings();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 640 }}>
+      <div className="lu-setrow" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        <span style={{ flex: '1 1 260px' }}>
+          <b>動きの強さ</b>
+          <small>
+            「ひかえめ」は、押した手ごたえと札の滑りなどの短い動きだけです。「すべて」にすると、画面を移る時の帯も出ます。
+          </small>
+        </span>
+        <div role="radiogroup" aria-label="動きの強さ" className="lu-plates lu-tabs">
+          <Plate at={level} />
+          {MOTION_LEVELS.map((m) => (
+            <button
+              key={m.id}
+              role="radio"
+              aria-checked={level === m.id}
+              data-plate-on={level === m.id || undefined}
+              onClick={() => setMotion({ level: m.id })}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <SwitchRow
+        label="背景の字を流す"
+        note={level === 'off' ? '動きの強さが「なし」の間は止まります。' : 'この窓が前にある時だけ、ゆっくり動きます。'}
+        checked={drift}
+        disabled={level === 'off'}
+        onChange={(v) => setMotion({ drift: v })}
+      />
+    </div>
   );
 }
 
@@ -118,6 +165,8 @@ function ThemeCard({ name, selected, onSelect }: { name: ThemeName; selected: bo
   const swatches = [tk.primary, tk.secondary, tk.accent, tk.bg];
   return (
     <div
+      className="lu-theme"
+      data-on={selected || undefined}
       onClick={onSelect}
       role="button"
       tabIndex={0}
@@ -151,7 +200,7 @@ function ThemeCard({ name, selected, onSelect }: { name: ThemeName; selected: bo
           <Check size={10} color="var(--bg-app)" />
         </div>
       )}
-      {name === 'light' && !selected && (
+      {name === 'midnight' && !selected && (
         <div
           style={{
             position: 'absolute',
@@ -287,7 +336,7 @@ function FoldersTab() {
         サイドバーに表示するカスタムフォルダ。
       </p>
       {custom.length > 0 && (
-        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', maxWidth: 560, marginBottom: 10 }}>
+        <div className="lu-card" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', maxWidth: 560, marginBottom: 10 }}>
           {custom.map((f, i) => (
             <div
               key={f.key}
@@ -387,6 +436,7 @@ function SwitchRow({
 }) {
   return (
     <label
+      className="lu-setrow"
       style={{
         display: 'flex',
         alignItems: 'flex-start',
@@ -406,6 +456,7 @@ function SwitchRow({
       <button
         type="button"
         role="switch"
+        className="lu-switch"
         aria-checked={checked}
         aria-label={label}
         disabled={disabled}
@@ -503,7 +554,7 @@ function AboutTab() {
       <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 24px' }}>
         LocalUpdater について。
       </p>
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 20, maxWidth: 480, boxShadow: 'var(--shadow-sm)' }}>
+      <div className="lu-card" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 20, maxWidth: 480, boxShadow: 'var(--shadow-sm)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
           <div style={{ width: 40, height: 40, borderRadius: 8, background: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <FolderPlus size={20} color="var(--bg-app)" />

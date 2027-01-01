@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Monitor, FileText, Download, Folder, Plus, RefreshCw, Calendar, Star, HardDrive, AlertTriangle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useStore } from '../storeContext';
 import type { FolderKey, PeriodFilter } from '../types';
-import type { ThemeName } from '../theme/tokens';
+import { THEMES, THEME_LABELS, THEME_ORDER } from '../theme/tokens';
 import { useDisks } from '../lib/useDisks';
 import { LEVEL_COLOR, diskLevel, diskTitle, usedBytes, usedPercentLabel } from '../lib/disk';
 import { formatBytes } from '../lib/format';
 import { UsageBar } from './DiskGauge';
+import { Plate } from './midnight/Plate';
+import { colourShift } from '../lib/motion';
 
 const FOLDER_ICONS: Record<string, LucideIcon> = {
   desktop: Monitor,
@@ -24,11 +26,12 @@ const PERIODS: { id: PeriodFilter; label: string }[] = [
   { id: 'all', label: 'すべて' },
 ];
 
-const THEME_SWATCHES: { id: ThemeName; color: string; label: string }[] = [
-  { id: 'earth', color: '#E8A05A', label: 'Earth' },
-  { id: 'night', color: '#5286FF', label: 'Night' },
-  { id: 'light', color: '#FF7A69', label: 'Light' },
-];
+// Night's accent is a yellow very close to Midnight's, so Night is shown by its blue instead.
+const THEME_SWATCHES = THEME_ORDER.map((id) => ({
+  id,
+  color: id === 'night' || id === 'midnight' ? THEMES[id].primary : THEMES[id].accent,
+  label: THEME_LABELS[id].split(' ')[0],
+}));
 
 export function Sidebar() {
   const {
@@ -71,6 +74,7 @@ export function Sidebar() {
 
   return (
     <aside
+      className="lu-side"
       style={{
         width: 'var(--sidebar-width)',
         background: 'var(--bg-sidebar)',
@@ -82,6 +86,7 @@ export function Sidebar() {
     >
       {/* Brand strip */}
       <div
+        className="lu-brand"
         style={{
           padding: '16px 14px 12px',
           display: 'flex',
@@ -145,6 +150,8 @@ export function Sidebar() {
             <Plus size={13} />
           </button>
         </div>
+        <div className="lu-plates lu-nav">
+        <Plate at={`${screen}/${activeFolder}`} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           {standard.map((f) => (
             <SidebarItem
@@ -183,6 +190,7 @@ export function Sidebar() {
             onClick={() => setScreen('usage')}
           />
         </div>
+        </div>
 
         {/* Section: 表示期間 */}
         <div style={{ marginTop: 18, padding: '4px 8px 6px' }}>
@@ -193,7 +201,8 @@ export function Sidebar() {
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 1, opacity: periodIgnored ? 0.45 : 1 }}>
+        <div className="lu-plates lu-periods" style={{ display: 'flex', flexDirection: 'column', gap: 1, opacity: periodIgnored ? 0.45 : 1 }}>
+          <Plate at={periodFilter} outline />
           {PERIODS.map((p) => (
             <SidebarItem
               key={p.id}
@@ -210,6 +219,7 @@ export function Sidebar() {
 
       {/* Theme footer */}
       <div
+        className="lu-themes"
         style={{
           padding: '10px 12px',
           borderTop: '1px solid var(--border-subtle)',
@@ -232,6 +242,8 @@ export function Sidebar() {
         {THEME_SWATCHES.map((t) => (
           <button
             key={t.id}
+            className="lu-swatch"
+            aria-pressed={theme === t.id}
             onClick={() => setTheme(t.id)}
             title={t.label}
             aria-label={t.label}
@@ -270,6 +282,7 @@ function SystemDiskMeter({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
+      className="lu-meter"
       onClick={onOpen}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
@@ -342,9 +355,17 @@ function SidebarItem({
   onClick?: () => void;
 }) {
   const [hover, setHover] = useState(false);
+  const countRef = useRef<HTMLSpanElement>(null);
+  const lastCount = useRef(count);
+  useEffect(() => {
+    if (lastCount.current !== count) colourShift(countRef.current);
+    lastCount.current = count;
+  }, [count]);
   return (
     <button
       type="button"
+      className="lu-nav-item"
+      data-plate-on={selected || undefined}
       onClick={onClick}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
@@ -372,6 +393,7 @@ function SidebarItem({
       {selected && (
         <span
           aria-hidden
+          className="lu-nav-bar"
           style={{
             position: 'absolute',
             left: 0,
@@ -391,6 +413,8 @@ function SidebarItem({
       </span>
       {count !== undefined && (
         <span
+          ref={countRef}
+          className="lu-count"
           style={{
             fontFamily: 'var(--font-mono)',
             fontSize: 11,

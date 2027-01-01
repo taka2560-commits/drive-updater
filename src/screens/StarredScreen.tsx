@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Star, Monitor, FileText, Download, Folder } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
+import { FileTypeBadge } from '../components/FileTypeBadge';
 import { useStore } from '../storeContext';
 import { fileMeta } from '../lib/fileType';
 import { formatBytes, formatRelativeTime, isRecent } from '../lib/format';
@@ -16,7 +17,7 @@ const FOLDER_ICON: Record<string, LucideIcon> = {
 };
 
 export function StarredContent() {
-  const { starredFiles, revealFile, toggleStar, folders } = useStore();
+  const { starredFiles, revealFile, toggleStar, folders, theme } = useStore();
 
   const groups = useMemo(() => {
     const byNewest = (a: FileEntry, b: FileEntry) => b.modifiedAt - a.modifiedAt;
@@ -68,6 +69,7 @@ export function StarredContent() {
                   key={f.path}
                   file={f}
                   last={i === files.length - 1}
+                  typePlate={theme === 'midnight'}
                   onOpen={() => open(f.path)}
                   onUnstar={() => toggleStar(f.path)}
                 />
@@ -96,13 +98,13 @@ function Group({
     <div style={{ marginBottom: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <Icon size={12} color="var(--text-brand)" />
-        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-brand)', letterSpacing: '0.04em' }}>
+        <span className="lu-heading" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-brand)', letterSpacing: '0.04em' }}>
           {label}
         </span>
         <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
         <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{count}件</span>
       </div>
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
+      <div className="lu-rowbox" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
         {children}
       </div>
     </div>
@@ -112,11 +114,14 @@ function Group({
 function StarredRow({
   file,
   last,
+  typePlate,
   onOpen,
   onUnstar,
 }: {
   file: FileEntry;
   last: boolean;
+  /** Midnight shows the same type plate as the list; the other themes keep the plain icon. */
+  typePlate: boolean;
   onOpen: () => void;
   onUnstar: () => void;
 }) {
@@ -124,6 +129,7 @@ function StarredRow({
   const recent = isRecent(file.modifiedAt);
   return (
     <div
+      className="lu-row"
       onClick={onOpen}
       draggable
       onDragStart={(e) => startFileDrag(e, file.path)}
@@ -141,11 +147,18 @@ function StarredRow({
           onUnstar();
         }}
         aria-label="スターを外す"
+        className="lu-star"
         style={{ background: 'none', border: 'none', padding: 0, marginRight: 12, cursor: 'pointer', display: 'inline-flex' }}
       >
         <Star size={13} color="var(--accent)" fill="var(--accent)" />
       </button>
-      <meta.Icon size={15} color={meta.color} style={{ marginRight: 10, flexShrink: 0 }} />
+      {typePlate ? (
+        <span style={{ marginRight: 10, display: 'inline-flex' }}>
+          <FileTypeBadge ext={file.ext} size={22} showLabel={false} />
+        </span>
+      ) : (
+        <meta.Icon size={15} color={meta.color} style={{ marginRight: 10, flexShrink: 0 }} />
+      )}
       <span style={{ flex: 1, fontSize: 13, color: 'var(--text-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {file.name}
       </span>

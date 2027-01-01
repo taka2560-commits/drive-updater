@@ -6,7 +6,7 @@
  * in Settings).
  */
 
-export type ThemeName = 'earth' | 'night' | 'light';
+export type ThemeName = 'earth' | 'night' | 'light' | 'midnight';
 
 export interface ThemeTokens {
   primary: string;
@@ -69,18 +69,37 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     muted: '#5A6573',
     disabled: '#8A95A2',
   },
+  midnight: {
+    primary: '#FFFF00',
+    secondary: '#2E2E2E',
+    accent: '#78FEFF',
+    bg: '#050505',
+    surface: '#1A1A1A',
+    surface2: '#2A2A2A',
+    border: '#4A4A4A',
+    text: '#FFFFFF',
+    headText: '#FFFFFF',
+    secText: '#78FEFF',
+    muted: '#9C9C9C',
+    disabled: '#6E6E6E',
+  },
 };
+
+/** Display order of the themes (sidebar swatches, settings). */
+export const THEME_ORDER: ThemeName[] = ['earth', 'night', 'light', 'midnight'];
 
 export const THEME_LABELS: Record<ThemeName, string> = {
   earth: 'Earth (アース)',
   night: 'Night (ナイト)',
   light: 'Light (ライト)',
+  midnight: 'Midnight (深夜放送)',
 };
 
 export const THEME_SUBTITLES: Record<ThemeName, string> = {
   earth: 'スチールブルー · 暗色',
   night: 'ブライトブルー · 深暗色',
   light: 'ミント · コーラル · 白基調',
+  midnight: '黒地 · 黄色の札 · 動きつき',
 };
 
 const STORAGE_KEY = 'localUpdater.theme';

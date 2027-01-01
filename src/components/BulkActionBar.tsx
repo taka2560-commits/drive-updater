@@ -1,5 +1,6 @@
 import { Star, Trash2, Copy, X } from 'lucide-react';
 import { useStore } from '../storeContext';
+import { toast } from '../lib/toast';
 
 export function BulkActionBar() {
   const { selectedPaths, filteredFiles, starred, starMany, requestDelete, clearSelection } = useStore();
@@ -13,6 +14,7 @@ export function BulkActionBar() {
 
   return (
     <div
+      className="lu-bulk"
       style={{
         position: 'absolute',
         left: '50%',
@@ -44,7 +46,7 @@ export function BulkActionBar() {
       <BarButton
         Icon={Copy}
         label="パスをコピー"
-        onClick={() => navigator.clipboard?.writeText(paths.join('\n')).catch(() => {})}
+        onClick={() => navigator.clipboard?.writeText(paths.join('\n')).then(() => toast(`${count} 件のパスをコピーしました`)).catch(() => {})}
       />
       <BarButton Icon={Trash2} label="ゴミ箱" danger onClick={() => requestDelete(paths)} />
 
@@ -67,6 +69,8 @@ function BarButton({
 }) {
   return (
     <button
+      className="lu-chip"
+      data-danger={danger || undefined}
       onClick={onClick}
       style={{
         display: 'inline-flex',

@@ -143,6 +143,7 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
 
   return (
     <div
+      className="lu-overlay"
       onMouseDown={onClose}
       style={{
         position: 'fixed',
@@ -158,6 +159,7 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
     >
       <div
         role="dialog"
+        className="lu-dialog lu-quick"
         aria-label="クイック検索"
         onMouseDown={(e) => e.stopPropagation()}
         style={{
@@ -173,7 +175,7 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
           maxHeight: '70vh',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--border-subtle)' }}>
+        <div className="lu-quick-field" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--border-subtle)' }}>
           {searching || indexing ? (
             <Loader2 size={16} color="var(--accent)" style={{ animation: 'lu-spin 0.8s linear infinite', flexShrink: 0 }} />
           ) : (
@@ -201,12 +203,14 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
           />
         </div>
 
-        <div ref={listRef} role="listbox" style={{ overflowY: 'auto', padding: 6, flex: 1 }}>
+        <div ref={listRef} role="listbox" className="lu-rows" style={{ overflowY: 'auto', padding: 6, flex: 1 }}>
           {showingRecent && hits.length > 0 && <SectionLabel>最近更新したファイル</SectionLabel>}
           {hits.map((h, i) => (
             <div
               key={h.path}
               data-idx={i}
+              className="lu-row lu-tall"
+              data-on={i === cur || undefined}
               role="option"
               aria-selected={i === cur}
               onMouseMove={() => i !== cur && setActive(i)}
@@ -235,7 +239,7 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
                   {whereLabel(folders, h.path)}
                 </div>
               </div>
-              <span style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+              <span className="lu-num" style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                 {formatRelativeTime(h.modifiedAt)}
                 {!h.isDir && <span style={{ display: 'block' }}>{formatBytes(h.sizeBytes)}</span>}
               </span>

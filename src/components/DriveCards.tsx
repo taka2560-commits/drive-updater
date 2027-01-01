@@ -153,6 +153,8 @@ function DriveCard({
       onMouseLeave={() => setHover(false)}
       title={title}
       aria-pressed={active}
+      className="lu-drive"
+      data-on={active || undefined}
       style={{
         position: 'relative',
         display: 'flex',
@@ -175,13 +177,14 @@ function DriveCard({
     >
       {/* A thin edge in the state colour when the drive needs attention. */}
       {level !== 'ok' && (
-        <span aria-hidden style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: color }} />
+        <span aria-hidden className="lu-drive-edge" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: color }} />
       )}
       <RingGauge ratio={usedRatio(disk)} color={color} size={60} label={usedPercentLabel(disk)} caption="使用" title={`${disk.id} 使用率`} />
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span
+            className="lu-drive-letter"
             style={{
               fontFamily: 'var(--font-mono)',
               fontSize: 11,
@@ -216,6 +219,7 @@ function DriveCard({
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, marginTop: 6 }}>
           <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>空き</span>
           <span
+            className="lu-figure"
             style={{
               fontSize: 20,
               fontWeight: 700,
@@ -309,6 +313,7 @@ export function DriveBreakdown({ disk, counted }: { disk: DiskInfo; counted: num
   ];
   return (
     <section
+      className="lu-card"
       style={{
         background: 'var(--surface)',
         border: '1px solid var(--border-subtle)',
@@ -350,7 +355,7 @@ export function DriveBreakdown({ disk, counted }: { disk: DiskInfo; counted: num
             />
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                <span className="lu-figure" style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
                   {formatBytes(r.bytes)}
                 </span>
                 <span style={{ fontSize: 10.5, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>

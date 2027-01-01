@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Star, Folder, ChevronRight } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Star, Folder, ChevronRight, Ellipsis } from 'lucide-react';
 import { useStore } from '../storeContext';
 import { FileTypeBadge } from './FileTypeBadge';
 import { ContextMenu, type MenuState } from './ContextMenu';
@@ -10,6 +10,7 @@ import { groupByTime, limitGroups } from '../lib/grouping';
 import { formatRelativeTime, isRecent } from '../lib/format';
 import { locationLabel } from '../lib/paths';
 import type { FileEntry } from '../types';
+import { slideRows } from '../lib/flip';
 
 // Rendering tens of thousands of rows makes the list sluggish; show the newest
 // N (in display order) and point the user at the filters for the rest.
@@ -33,7 +34,7 @@ function formatSizeUnit(bytes: number): string {
   return units[i];
 }
 
-export function FileTable() {
+export function FileTable({ arrived }: { arrived: ReadonlySet<string> }) {
   const {
     filteredFiles,
     selectedPath,
@@ -52,7 +53,12 @@ export function FileTable() {
     sortKey,
     sortDir,
     folderFiles,
+    theme,
   } = useStore();
+  const midnight = theme === 'midnight';
+
+  // After a sort, a filter or a delete the rows slide to their new places (Midnight theme).
+  useLayoutEffect(() => slideRows(), [filteredFiles]);
 
   const [menu, setMenu] = useState<MenuState | null>(null);
 
@@ -108,12 +114,19 @@ export function FileTable() {
   });
 
   return (
-    <div style={{ flex: 1, overflow: 'auto', padding: '8px 16px 24px' }}>
+    <div
+      className="lu-scroll"
+      data-flip
+      data-menu={menu ? true : undefined}
+      data-multi={selectedPaths.size > 1 || undefined}
+      style={{ flex: 1, overflow: 'auto', padding: '8px 16px 24px' }}
+    >
+      <div className="lu-pan">
       {/* Folder section */}
       {dirs.length > 0 && (
         <section style={{ marginTop: 4 }}>
           <BucketHeader label="フォルダ" count={dirs.length} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <div className="lu-rows" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {dirs.map((f) => (
               <FolderRow
                 key={f.path}
@@ -134,7 +147,7 @@ export function FileTable() {
       {groups.map((g) => (
         <section key={g.key} style={{ marginTop: 12 }}>
           <BucketHeader label={g.label} count={g.files.length} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <div className="lu-rows" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {g.files.map((f) => (
               <FileRow
                 key={f.path}
@@ -146,6 +159,9 @@ export function FileTable() {
                 onContextMenu={(e) => openMenu(e, f)}
                 onDragStart={(e) => startFileDrag(e, f.path, selectedPaths)}
                 folderLabel={whereOf(f)}
+                arrived={arrived.has(f.path)}
+                // A menu button on the row itself; the other themes only have right-click.
+                menuButton={midnight}
                 {...editProps(f)}
               />
             ))}
@@ -172,6 +188,7 @@ export function FileTable() {
         </div>
       )}
 
+      </div>
       {contextMenuEl}
     </div>
   );
@@ -180,6 +197,7 @@ export function FileTable() {
 function BucketHeader({ label, count }: { label: string; count: number }) {
   return (
     <header
+      className="lu-bucket"
       style={{
         display: 'flex',
         alignItems: 'baseline',
@@ -203,6 +221,7 @@ function BucketHeader({ label, count }: { label: string; count: number }) {
         {label}
       </span>
       <span
+        className="lu-count"
         style={{
           fontFamily: 'var(--font-mono)',
           fontSize: 10.5,
@@ -227,6 +246,8 @@ function FileRow({
   editing,
   onRenameCommit,
   onRenameCancel,
+  arrived,
+  menuButton,
 }: {
   file: FileEntry;
   selected: boolean;
@@ -239,6 +260,8 @@ function FileRow({
   editing: boolean;
   onRenameCommit: (name: string) => void;
   onRenameCancel: () => void;
+  arrived: boolean;
+  menuButton: boolean;
 }) {
   const [hover, setHover] = useState(false);
   const rowRef = useScrollIntoViewWhen(selected);
@@ -247,6 +270,10 @@ function FileRow({
   return (
     <div
       ref={rowRef}
+      className="lu-row lu-file-row"
+      data-path={file.path}
+      data-on={selected || undefined}
+      data-arrived={arrived || undefined}
       onClick={onSelect}
       onDoubleClick={editing ? undefined : () => window.localUpdater?.openPath(file.path)}
       onContextMenu={onContextMenu}
@@ -288,6 +315,7 @@ function FileRow({
         )}
         {recent && !editing && (
           <span
+            className="lu-new"
             style={{
               fontSize: 9,
               fontFamily: 'var(--font-mono)',
@@ -306,6 +334,7 @@ function FileRow({
         )}
       </div>
       <span
+        className="lu-where"
         style={{
           fontSize: 11,
           color: 'var(--text-muted)',
@@ -339,6 +368,7 @@ function FileRow({
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 80, justifyContent: 'flex-end' }}>
         <button
+          className="lu-star"
           onClick={(e) => { e.stopPropagation(); onToggleStar(); }}
           aria-label={starred ? 'スターを外す' : 'スターを付ける'}
           style={{
@@ -356,6 +386,18 @@ function FileRow({
         <span style={{ fontSize: 11, color: recent ? 'var(--accent)' : 'var(--text-muted)', minWidth: 52, textAlign: 'right' }}>
           {formatRelativeTime(file.modifiedAt)}
         </span>
+        {menuButton && (
+          <button
+            className="lu-more"
+            aria-label={`${file.name} のメニュー`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onContextMenu(e);
+            }}
+          >
+            <Ellipsis size={16} />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -388,6 +430,9 @@ function FolderRow({
   return (
     <div
       ref={rowRef}
+      className="lu-row"
+      data-path={file.path}
+      data-on={selected || undefined}
       onClick={onSelect}
       onDoubleClick={editing ? undefined : onOpen}
       onContextMenu={onContextMenu}
@@ -459,6 +504,7 @@ function RenameInput({
   return (
     <input
       autoFocus
+      className="lu-rename"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onClick={(e) => e.stopPropagation()}

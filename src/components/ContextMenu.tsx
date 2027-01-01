@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { FileEntry } from '../types';
+import { toast } from '../lib/toast';
 
 function api() {
   return window.localUpdater;
@@ -58,12 +59,16 @@ export function ContextMenu({
 
   return (
     <div
+      className="lu-menu"
       // Keep the whole menu on screen when opened near the right/bottom edge.
       ref={(el) => {
         if (!el) return;
-        const r = el.getBoundingClientRect();
-        el.style.left = `${Math.max(8, Math.min(x, window.innerWidth - r.width - 8))}px`;
-        el.style.top = `${Math.max(8, Math.min(y, window.innerHeight - r.height - 8))}px`;
+        // offsetWidth/Height: the laid-out size, unaffected by an opening animation.
+        const left = Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8));
+        const top = Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8));
+        el.style.left = `${left}px`;
+        el.style.top = `${top}px`;
+        el.style.transformOrigin = `${x - left}px ${y - top}px`;
       }}
       onMouseDown={(e) => e.stopPropagation()}
       style={{
@@ -104,7 +109,7 @@ export function ContextMenu({
       {!file.isDir && onToggleStar && (
         <MenuItem Icon={Star} label={starred ? 'スターを外す' : 'スターをつける'} onClick={() => { onToggleStar(); onClose(); }} />
       )}
-      <MenuItem Icon={Copy} label="パスをコピー" onClick={() => { navigator.clipboard?.writeText(file.path).catch(() => {}); onClose(); }} />
+      <MenuItem Icon={Copy} label="パスをコピー" onClick={() => { navigator.clipboard?.writeText(file.path).then(() => toast('パスをコピーしました')).catch(() => {}); onClose(); }} />
       {(onRename || onDelete) && <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />}
       {count === 1 && onRename && (
         <MenuItem Icon={Pencil} label="名前を変更" onClick={() => { onRename(); onClose(); }} />
@@ -136,6 +141,8 @@ function MenuItem({
   const color = danger ? 'var(--danger)' : 'var(--text-primary)';
   return (
     <button
+      className="lu-menu-item"
+      data-danger={danger || undefined}
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}

@@ -2,7 +2,7 @@
 (function () {
   try {
     var t = localStorage.getItem('localUpdater.theme');
-    if (t === 'earth' || t === 'night' || t === 'light') {
+    if (t === 'earth' || t === 'night' || t === 'light' || t === 'midnight') {
       document.documentElement.dataset.theme = t;
     }
   } catch (e) {}

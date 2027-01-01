@@ -75,6 +75,7 @@ export function Button({
   style,
   title,
   ariaLabel,
+  className,
 }: {
   children?: ReactNode;
   variant?: ButtonVariant;
@@ -86,6 +87,7 @@ export function Button({
   style?: CSSProperties;
   title?: string;
   ariaLabel?: string;
+  className?: string;
 }) {
   const [hovered, setHovered] = useState(false);
   const hov = hovered && !disabled;
@@ -113,6 +115,9 @@ export function Button({
   return (
     <button
       type={type}
+      className={className ? `lu-btn ${className}` : 'lu-btn'}
+      data-variant={variant}
+      data-size={size}
       disabled={disabled}
       onClick={disabled ? undefined : onClick}
       onMouseEnter={() => setHovered(true)}

@@ -11,12 +11,21 @@ import '@fontsource/noto-sans-jp/500.css';
 import '@fontsource/noto-sans-jp/700.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
+// The Midnight theme's own faces (the files are only read while that theme is on).
+import '@fontsource/m-plus-1/500.css';
+import '@fontsource/m-plus-1/700.css';
+import '@fontsource/m-plus-1/900.css';
+import '@fontsource/russo-one/latin-400.css';
+import '@fontsource/anton/latin-400.css';
 import './theme/themes.css';
+import './theme/midnight.css';
 import { applyTheme, loadSavedTheme } from './theme/tokens';
+import { installMotion } from './lib/motion';
 import App from './App';
 
 // Apply saved theme before mount to avoid FOUC (spec §9.2).
 applyTheme(loadSavedTheme());
+installMotion();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

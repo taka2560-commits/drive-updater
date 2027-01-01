@@ -5,6 +5,8 @@ import { useStore } from '../storeContext';
 import { fileMeta, matchesType, isTextPreviewable } from '../lib/fileType';
 import { formatBytes, formatDateTime, formatRelativeTime } from '../lib/format';
 import type { FileEntry } from '../types';
+import { toast } from '../lib/toast';
+import { kindOf } from '../lib/fileType';
 
 const NO_PREVIEW_IMAGE_EXTS = new Set(['tif', 'tiff', 'heic']);
 
@@ -13,6 +15,7 @@ export function DetailPane() {
 
   return (
     <div
+      className="lu-detail"
       style={{
         width: 380,
         flexShrink: 0,
@@ -48,6 +51,7 @@ export function DetailPane() {
           <button
             onClick={() => toggleStar(selectedFile.path)}
             aria-label="スター切替"
+            aria-pressed={isStarred(selectedFile.path)}
             style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'inline-flex', padding: 0 }}
           >
             <Star
@@ -141,6 +145,9 @@ function Detail({ file }: { file: FileEntry }) {
     <div style={{ flex: 1, overflowY: 'auto', padding: 18 }}>
       {/* Preview */}
       <div
+        className="lu-preview"
+        data-kind={file.isDir ? 'folder' : kindOf(file.ext)}
+        data-word={previewSrc || textSrc != null ? undefined : file.isDir ? 'FOLDER' : file.ext.toUpperCase().slice(0, 5) || 'FILE'}
         style={{
           width: '100%',
           height: 200,
@@ -168,6 +175,7 @@ function Detail({ file }: { file: FileEntry }) {
           />
         ) : textSrc != null ? (
           <pre
+            className="lu-path"
             style={{
               margin: 0,
               width: '100%',
@@ -235,6 +243,7 @@ function Detail({ file }: { file: FileEntry }) {
       </div>
 
       <h2
+        className="lu-filename"
         style={{
           fontSize: 14,
           fontWeight: 700,
@@ -276,13 +285,14 @@ function Detail({ file }: { file: FileEntry }) {
             </Button>
             <Button
               variant="secondary" size="md" Icon={Copy} style={{ flex: 1 }}
-              onClick={() => navigator.clipboard?.writeText(file.path).catch(() => {})}
+              onClick={() => navigator.clipboard?.writeText(file.path).then(() => toast('パスをコピーしました')).catch(() => {})}
             >
               パス
             </Button>
           </div>
         )}
         <Button
+          className="lu-danger"
           variant="ghost" size="md" Icon={Trash2} style={{ width: '100%', color: 'var(--danger)' }}
           onClick={() => requestDelete([file.path])}
         >
@@ -294,6 +304,7 @@ function Detail({ file }: { file: FileEntry }) {
       <div style={{ marginBottom: 20 }}>
         <SectionLabel>ローカルパス</SectionLabel>
         <div
+          className="lu-path"
           style={{
             background: 'var(--bg-sidebar)',
             border: '1px solid var(--border)',
@@ -369,6 +380,7 @@ function TimelineNode({
   return (
     <div style={{ marginBottom: last ? 0 : 14, position: 'relative' }}>
       <div
+        className="lu-dot"
         style={{
           position: 'absolute',
           left: -19,

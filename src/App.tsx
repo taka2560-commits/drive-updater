@@ -20,11 +20,28 @@ import { SettingsContent } from './screens/SettingsScreen';
 import { UsageContent } from './screens/UsageScreen';
 import { QuickOpen } from './components/QuickOpen';
 import { UpdateBanner } from './components/UpdateBanner';
+import { Backdrop } from './components/midnight/Backdrop';
+import { CutBand } from './components/midnight/ScreenCut';
+import { Launcher } from './components/midnight/Launcher';
+import { Toaster } from './components/midnight/Toaster';
+import { useArrivals } from './lib/useArrivals';
+import { useHoldToLaunch, type LauncherPoint } from './lib/useHoldToLaunch';
+import { useScreenCut } from './lib/useScreenCut';
+import { play } from './lib/motion';
 
 function Shell() {
   const store = useStore();
   const searchRef = useRef<HTMLInputElement>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const midnight = store.theme === 'midnight';
+  const { shown: screen, cut, uncover, finish } = useScreenCut(store.screen);
+  const { arrived, expectNews } = useArrivals();
+  const [launcher, setLauncher] = useState<LauncherPoint | null>(null);
+  useHoldToLaunch(setLauncher, midnight && !launcher && !quickOpen && !store.pendingDelete);
+  const rescan = () => {
+    expectNews();
+    store.rescan();
+  };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -58,7 +75,7 @@ function Shell() {
       }
       if (mod && (e.key === 'r' || e.key === 'R')) {
         e.preventDefault();
-        store.rescan();
+        rescan();
         return;
       }
       if (mod && e.key === ',') {
@@ -135,29 +152,47 @@ function Shell() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [store, quickOpen]);
+  });
 
   return (
     <>
       <Window title="LocalUpdater">
         <Sidebar />
-        <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-app)' }}>
-          <Toolbar searchRef={searchRef} onQuickOpen={() => setQuickOpen(true)} />
-          {store.screen === 'main' && <MainContent />}
-          {store.screen === 'starred' && <StarredContent />}
-          {store.screen === 'settings' && <SettingsContent />}
-          {store.screen === 'usage' && <UsageContent />}
+        <main className="lu-main" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-app)' }}>
+          {midnight && <Backdrop />}
+          <Toolbar
+            searchRef={searchRef}
+            onQuickOpen={() => setQuickOpen(true)}
+            onRescan={rescan}
+            onLaunch={midnight ? setLauncher : undefined}
+          />
+          {screen === 'main' && <MainContent arrived={arrived} />}
+          {screen === 'starred' && <StarredContent />}
+          {screen === 'settings' && <SettingsContent />}
+          {screen === 'usage' && <UsageContent />}
           <UpdateBanner />
           <StatusBar />
+          {midnight && <Toaster />}
+          {midnight && cut && <CutBand cut={cut} onCover={uncover} onDone={finish} />}
         </main>
       </Window>
       <ConfirmDialog />
       {quickOpen && <QuickOpen onClose={() => setQuickOpen(false)} />}
+      {midnight && launcher && (
+        <Launcher
+          point={launcher}
+          onClose={() => setLauncher(null)}
+          onQuickOpen={() => setQuickOpen(true)}
+          onRescan={rescan}
+        />
+      )}
     </>
   );
 }
 
-function MainContent() {
+const VIEW_ORDER = ['list', 'timeline', 'calendar'];
+
+function MainContent({ arrived }: { arrived: ReadonlySet<string> }) {
   const {
     viewMode,
     folderFiles,
@@ -168,7 +203,24 @@ function MainContent() {
     selectedFile,
     rescan,
     isScanning,
+    activeFolder,
+    browsePath,
   } = useStore();
+
+  // Midnight: switching the view slides sideways, opening another folder rises a little.
+  const pane = useRef<HTMLDivElement>(null);
+  const was = useRef({ viewMode, place: `${activeFolder}\n${browsePath}` });
+  useEffect(() => {
+    const place = `${activeFolder}\n${browsePath}`;
+    const from = was.current;
+    was.current = { viewMode, place };
+    if (from.viewMode !== viewMode) {
+      const back = VIEW_ORDER.indexOf(viewMode) < VIEW_ORDER.indexOf(from.viewMode);
+      play(pane.current, [{ translate: back ? '-70px' : '70px', opacity: 0 }, { translate: '0px', opacity: 1 }], 240);
+    } else if (from.place !== place) {
+      play(pane.current, [{ translate: '0 16px', opacity: 0.2 }, { translate: '0 0', opacity: 1 }], 180);
+    }
+  }, [viewMode, activeFolder, browsePath]);
 
   const isEmpty = filteredFiles.length === 0;
   const emptyVariant = folderFiles.length === 0
@@ -182,7 +234,7 @@ function MainContent() {
       <FilterBar />
       <BreadcrumbBar />
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0, position: 'relative' }}>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+        <div ref={pane} style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
           {isEmpty && isScanning ? (
             <Skeleton />
           ) : isEmpty ? (
@@ -197,9 +249,9 @@ function MainContent() {
               onSecondary={emptyVariant === 'search' ? resetFilters : undefined}
             />
           ) : viewMode === 'list' ? (
-            <FileTable />
+            <FileTable arrived={arrived} />
           ) : viewMode === 'timeline' ? (
-            <FileGroupList />
+            <FileGroupList arrived={arrived} />
           ) : (
             <CalendarView />
           )}

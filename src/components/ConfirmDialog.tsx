@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { useStore } from '../storeContext';
+import { captureRows } from '../lib/flip';
+import { play } from '../lib/motion';
 
 /** The list views' "move to trash?" dialog (driven by the store). */
 export function ConfirmDialog() {
@@ -19,9 +21,18 @@ export function TrashDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { theme } = useStore();
+  // Midnight's dialog is the careful kind: it starts on "keep", and a click outside only nudges it.
+  const careful = theme === 'midnight';
+  const box = useRef<HTMLDivElement>(null);
+  const nudge = () =>
+    play(box.current, [0, 11, -9, 6, -3, 0].map((x) => ({ translate: `${x}px` })), 260);
   const pendingDelete = paths;
   const cancelDelete = onCancel;
-  const confirmDelete = onConfirm;
+  const confirmDelete = () => {
+    captureRows(); // the rows left behind slide up into the gap
+    onConfirm();
+  };
   const open = true;
   const count = paths.length;
 
@@ -44,7 +55,10 @@ export function TrashDialog({
 
   return (
     <div
-      onClick={cancelDelete}
+      className="lu-overlay lu-doors"
+      onClick={careful ? nudge : cancelDelete}
+      // Pressing the shade would otherwise take the focus off "keep", and Enter would do nothing.
+      onMouseDown={careful ? (e) => e.target === e.currentTarget && e.preventDefault() : undefined}
       style={{
         position: 'fixed',
         inset: 0,
@@ -57,6 +71,11 @@ export function TrashDialog({
       }}
     >
       <div
+        ref={box}
+        className="lu-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="ゴミ箱に移動しますか？"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 420,
@@ -70,6 +89,7 @@ export function TrashDialog({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <div
+            className="lu-dialog-icon"
             style={{
               width: 38,
               height: 38,
@@ -83,7 +103,7 @@ export function TrashDialog({
           >
             <AlertTriangle size={20} color="var(--danger)" />
           </div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+          <div className="lu-heading" style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
             ゴミ箱に移動しますか？
           </div>
         </div>
@@ -125,10 +145,12 @@ export function TrashDialog({
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button onClick={cancelDelete} style={btnSecondary}>
-            キャンセル
+          <button className="lu-btn" data-size="md" onClick={cancelDelete} style={btnSecondary} autoFocus={careful}>
+            {careful && <X />}
+            {careful ? '残す' : 'キャンセル'}
           </button>
-          <button onClick={confirmDelete} style={btnDanger} autoFocus>
+          <button className="lu-btn lu-danger" data-size="md" onClick={confirmDelete} style={btnDanger} autoFocus={!careful}>
+            {careful && <Trash2 />}
             ゴミ箱に移動
           </button>
         </div>

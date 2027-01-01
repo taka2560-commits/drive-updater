@@ -1,0 +1,1596 @@
+/* =============================================================
+   LocalUpdater — Midnight theme (深夜放送)
+   --------------------------------------------------------------
+   Black ground, a slanted yellow plate under "where you are" and under the selected file, pill rows
+   with a rim, and heavy slanted titles.
+
+   The components carry inline styles written for the other three themes. This theme changes shapes as
+   well as colours, so it overrides them from here with !important; every selector starts with
+   :root[data-theme='midnight'], so nothing in this file can touch the other themes. The `lu-*` class
+   names on the components exist only for this file.
+
+   Rules the look follows:
+   - Yellow FILL means "you are here" or "this file is selected". Filters get a yellow outline only.
+   - Warnings are orange and red, never yellow, and always come with words.
+   - File names stay upright; only titles and buttons slant.
+
+   Motion: <html data-motion="full|subtle|off"> (src/lib/motion.ts). Everything that moves is under
+   :not([data-motion='off']), and the big effects under [data-motion='full'].
+   ============================================================= */
+
+:root[data-theme='midnight'] {
+  color-scheme: dark;
+
+  --y: #ffff00;
+  --cy: #78feff;
+  --rim: #616161;
+  --halftone: radial-gradient(circle at 1.5px 1.5px, #2b2b2b 1px, transparent 1.3px) 0 0 / 4px 4px;
+  --pop: cubic-bezier(0.215, 0.61, 0.355, 1);
+
+  --font-sans: 'M PLUS 1', 'Noto Sans JP', 'Yu Gothic UI', 'Meiryo UI', system-ui, sans-serif;
+  /* The app uses "mono" for numbers. Paths are set back to a real monospace below (.lu-path). */
+  --font-mono: 'Russo One', 'M PLUS 1', 'Noto Sans JP', sans-serif;
+  /* Russo One and Anton have one weight; a faked bold would smear them. */
+  font-synthesis-weight: none;
+
+  --bg-titlebar: #000;
+  --bg-app: #050505;
+  --bg-sidebar: #0b0b0b;
+  --bg-statusbar: #000;
+  --surface: #1a1a1a;
+  --surface-elevated: #2a2a2a;
+  --surface-hover: #333;
+  --surface-selected: #3c3c00;
+  --surface-overlay: rgba(0, 0, 0, 0.7);
+
+  --border-subtle: #2c2c2c;
+  --border: #4a4a4a;
+  --border-strong: #6a6a6a;
+  --border-accent: var(--y);
+
+  --text-primary: #fff;
+  --text-secondary: #c9c9c9;
+  --text-muted: #a6a6a6;
+  --text-faint: #7a7a7a;
+  --text-on-accent: #111;
+  --text-on-brand: #111;
+  --text-brand: var(--cy);
+  --text-accent: var(--y);
+  --text-link: var(--cy);
+
+  --accent: var(--y);
+  --accent-hover: #ffff8a;
+  --accent-soft: rgba(255, 255, 0, 0.14);
+  --accent-soft-2: rgba(255, 255, 0, 0.3);
+  --brand: var(--cy);
+  --success: #6bff8e;
+  --warning: #ff9f05;
+  --danger: #ff8266;
+  --info: var(--cy);
+  --accent-rgb: 255, 255, 0;
+
+  --heat-0: #161616;
+  --heat-1: #123436;
+  --heat-2: #1c5659;
+  --heat-3: #35959a;
+  --heat-4: #55cdd1;
+  --heat-5: #78feff;
+
+  --success-bg: #0e3b1c;
+  --success-text: #6bff8e;
+  --danger-bg: #4a140a;
+  --danger-text: #ff8266;
+  --warn-bg: #4a2e00;
+  --warn-text: #ffc05a;
+  --ring: 0 0 0 2px #050505, 0 0 0 5px var(--cy);
+}
+
+:root[data-theme='midnight'][data-motion='off'] {
+  --dur-instant: 0ms;
+  --dur-fast: 0ms;
+  --dur-base: 0ms;
+  --dur-slow: 0ms;
+}
+
+:root[data-theme='midnight'] {
+  :focus-visible {
+    outline: 3px solid var(--cy);
+    outline-offset: 2px;
+  }
+
+  svg.lucide {
+    stroke-width: 2.6;
+  }
+
+  h1,
+  h2,
+  .lu-heading {
+    font-weight: 900 !important;
+    font-style: italic;
+    color: var(--text-primary) !important;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #6a6a6a;
+  }
+
+  .lu-path {
+    font-family: 'JetBrains Mono', 'Consolas', 'M PLUS 1', monospace !important;
+  }
+
+  .lu-num,
+  .lu-figure {
+    font-family: var(--font-mono) !important;
+    letter-spacing: 0 !important;
+  }
+
+  /* ----- Pressing: in while the button is down (CSS), back out on release (motion.ts) ----- */
+  button:not(:disabled, [data-no-tap]):active,
+  [role='button']:active {
+    scale: 0.93;
+  }
+  .lu-row:active:not(:has(:is(button, input):active)) {
+    scale: 0.988;
+  }
+  &[data-motion='off'] :is(button, [role='button'], .lu-row):active {
+    scale: none !important;
+  }
+
+  /* ----- The plate that slides to the current item ----- */
+  .lu-plates {
+    position: relative;
+    isolation: isolate;
+  }
+  .lu-plate {
+    position: absolute;
+    z-index: 0;
+    border-radius: 6px;
+    background: var(--y);
+    transform: skewX(-18deg);
+    pointer-events: none;
+  }
+  .lu-plate[data-outline] {
+    background: none;
+  }
+  .lu-plate[data-outline]::before {
+    content: '';
+    position: absolute;
+    inset: 0 9px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 2px var(--y);
+  }
+  &:not([data-motion='off']) .lu-plate {
+    transition:
+      left 0.24s var(--pop),
+      top 0.24s var(--pop),
+      width 0.24s var(--pop),
+      height 0.24s var(--pop);
+  }
+
+  /* ----- Backdrop ----- */
+  .lu-main {
+    position: relative;
+    isolation: isolate;
+  }
+  .lu-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .lu-backdrop > div {
+    position: absolute;
+    inset: -30% -50%;
+    transform: rotate(-14deg);
+  }
+  .lu-backdrop b {
+    display: block;
+    /* Grows with the window, so the eight lines always reach the bottom of a maximised one. */
+    font: 400 max(150px, 19vh) / 1.12 'Russo One', sans-serif;
+    white-space: nowrap;
+    color: transparent;
+    background: repeating-linear-gradient(118deg, #202020 0 3px, #141414 3px 7px);
+    background-clip: text;
+  }
+  .lu-backdrop b:nth-of-type(even) {
+    margin-left: -260px;
+  }
+  &[data-drift] .lu-backdrop b {
+    animation: lu-drift 44s linear infinite alternate;
+  }
+  &[data-drift] .lu-backdrop b:nth-of-type(even) {
+    animation-direction: alternate-reverse;
+  }
+  &[data-drift][data-away] .lu-backdrop b {
+    animation-play-state: paused;
+  }
+
+  /* ----- Sidebar ----- */
+  .lu-titlebar {
+    border-bottom: 0 !important;
+  }
+  .lu-side {
+    background: var(--halftone), #0b0b0b !important;
+    border-right: 3px solid #2c2c2c !important;
+  }
+  .lu-brand {
+    background: #000;
+    border-bottom: 0 !important;
+  }
+  .lu-brand > span {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 50% !important;
+    box-shadow:
+      0 0 0 2px #000,
+      0 0 0 4px var(--rim);
+  }
+  .lu-brand > span svg {
+    width: 16px;
+    height: 16px;
+  }
+  .lu-brand > div > span:first-child {
+    font-size: 15px !important;
+    font-weight: 900 !important;
+    font-style: italic;
+  }
+
+  .lu-nav > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px !important;
+  }
+  .lu-nav-item {
+    position: relative;
+    border: 0 !important;
+    background: none !important;
+    font-weight: 700 !important;
+    color: #fff !important;
+  }
+  .lu-nav .lu-nav-item {
+    height: 32px !important;
+    padding: 0 12px !important;
+    gap: 9px !important;
+    font-size: 13px !important;
+  }
+  .lu-nav-item > span,
+  .lu-nav-item > svg {
+    color: inherit !important;
+    stroke: currentColor;
+  }
+  .lu-nav-item .lu-count {
+    color: var(--cy) !important;
+    font-size: 12.5px !important;
+    opacity: 1 !important;
+  }
+  .lu-nav-bar {
+    display: none;
+  }
+  /* The black pill is under the plate and the words are over it, so the plate passes between them. */
+  :is(.lu-nav, .lu-settings-nav) .lu-nav-item::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 99px;
+    background: #000;
+    box-shadow: inset 0 0 0 2px #3a3a3a;
+  }
+  :is(.lu-nav, .lu-settings-nav) .lu-nav-item:hover::before {
+    box-shadow: inset 0 0 0 2px #9a9a9a;
+  }
+  :is(.lu-nav, .lu-settings-nav) .lu-nav-item[data-plate-on] {
+    color: #111 !important;
+    font-weight: 900 !important;
+    font-style: italic;
+  }
+  :is(.lu-nav, .lu-settings-nav) .lu-nav-item[data-plate-on]::before {
+    opacity: 0;
+  }
+  .lu-nav-item[data-plate-on] .lu-count {
+    color: #111 !important;
+    font-style: normal;
+  }
+
+  .lu-periods {
+    gap: 0 !important;
+    padding: 4px;
+    border-radius: 18px;
+    background: #000;
+    box-shadow: inset 0 0 0 2px #3a3a3a;
+  }
+  .lu-periods .lu-nav-item {
+    justify-content: center;
+  }
+  .lu-periods .lu-nav-item > span {
+    flex: none !important;
+  }
+  .lu-periods .lu-nav-item > span:not(:last-child) {
+    display: none !important;
+  }
+  .lu-periods .lu-nav-item:is(:hover, [data-plate-on]) {
+    color: var(--y) !important;
+  }
+
+  .lu-meter {
+    background: #000 !important;
+    border-top: 0 !important;
+  }
+  .lu-meter:hover {
+    background: #1c1c1c !important;
+  }
+  .lu-themes {
+    background: #111;
+    border-top: 0 !important;
+    gap: 10px !important;
+  }
+  .lu-swatch {
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: 0 0 0 2px #000;
+  }
+  .lu-swatch[aria-pressed='true'] {
+    border-radius: 4px !important;
+    transform: skewX(-14deg);
+    box-shadow:
+      0 0 0 2px #000,
+      0 0 0 4px #fff;
+  }
+  .lu-swatch:focus-visible {
+    box-shadow:
+      0 0 0 2px #000,
+      0 0 0 5px var(--cy);
+  }
+
+  /* ----- Toolbar ----- */
+  .lu-toolbar {
+    background: #000 !important;
+    border-bottom: 0 !important;
+    padding: 0 16px !important;
+  }
+  .lu-tabs {
+    display: inline-flex;
+    padding: 3px !important;
+    gap: 0 !important;
+    border: 0 !important;
+    border-radius: 24px !important;
+    background: var(--halftone), #101010 !important;
+    box-shadow: inset 0 0 0 2px var(--rim);
+  }
+  .lu-tabs > button {
+    position: relative;
+    z-index: 1;
+    height: 34px !important;
+    padding: 0 15px !important;
+    border: 0;
+    background: none !important;
+    color: #fff !important;
+    font-size: 13.5px !important;
+    font-weight: 900 !important;
+    font-style: italic;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .lu-tabs > button:hover {
+    color: var(--y) !important;
+  }
+  .lu-tabs > button[data-plate-on] {
+    color: #111 !important;
+  }
+  .lu-search input {
+    height: 38px;
+    border: 0 !important;
+    border-radius: 19px !important;
+    background: var(--halftone), #0e0e0e !important;
+    box-shadow: inset 0 0 0 2.5px var(--rim);
+    font-weight: 700;
+    text-overflow: ellipsis;
+  }
+  .lu-search input:hover {
+    box-shadow: inset 0 0 0 2.5px #b4b4b4;
+  }
+  .lu-search input:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2.5px var(--y);
+  }
+  ::placeholder {
+    color: var(--text-muted);
+    font-weight: 500;
+    opacity: 1;
+  }
+  .lu-round {
+    position: relative;
+    flex: none;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: var(--halftone), #0e0e0e !important;
+    box-shadow: inset 0 0 0 2.5px var(--rim);
+    color: #fff !important;
+  }
+  .lu-toolbar .lu-round {
+    width: 38px !important;
+    height: 38px !important;
+  }
+  .lu-toolbar .lu-round svg {
+    width: 18px;
+    height: 18px;
+  }
+  .lu-round:hover {
+    box-shadow: inset 0 0 0 2.5px #b4b4b4;
+  }
+  .lu-round[data-on] {
+    background: var(--y) !important;
+    color: #111 !important;
+    box-shadow: none;
+  }
+  .lu-round[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 8px);
+    right: 0;
+    padding: 5px 12px;
+    border-radius: 5px;
+    background: #000;
+    color: #fff;
+    box-shadow: 0 0 0 2px var(--rim);
+    font: 700 12px/1.5 var(--font-sans);
+    white-space: nowrap;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+  }
+  .lu-round[data-tip]:is(:hover, :focus-visible)::after {
+    visibility: visible;
+    opacity: 1;
+    transition:
+      opacity 0.12s 0.4s,
+      visibility 0s 0.4s;
+  }
+
+  /* ----- Filters: an outline, never a fill ----- */
+  .lu-filters {
+    gap: 7px !important;
+    padding: 10px 16px 6px !important;
+    border-bottom: 0 !important;
+  }
+  .lu-chip {
+    min-height: 28px;
+    padding: 0 12px !important;
+    border: 0 !important;
+    border-radius: 99px !important;
+    background: #000 !important;
+    box-shadow: inset 0 0 0 2px #4a4a4a;
+    color: #fff !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
+  }
+  .lu-chip:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 2px #b4b4b4;
+  }
+  .lu-chip > span {
+    color: var(--cy);
+    font-size: 11.5px !important;
+    opacity: 1 !important;
+  }
+  .lu-chip[aria-pressed='true'] {
+    color: var(--y) !important;
+    box-shadow: inset 0 0 0 2.5px var(--y);
+  }
+  .lu-chip[aria-pressed='true'] > span {
+    color: var(--y);
+  }
+  .lu-chip[data-danger] {
+    color: var(--danger) !important;
+  }
+  .lu-sort {
+    gap: 5px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* ----- The list ----- */
+  .lu-scroll {
+    padding: 8px 14px 20px !important;
+  }
+  .lu-pan {
+    container-type: inline-size;
+    padding: 6px 10px 12px;
+    border-radius: 20px;
+    background: #2e2e2e;
+    box-shadow:
+      inset 0 0 0 3px #585858,
+      0 0 0 2px #000;
+  }
+  .lu-pan > section {
+    margin-top: 2px !important;
+  }
+  .lu-bucket {
+    align-items: center !important;
+    gap: 10px;
+    padding: 9px 8px 6px !important;
+    background: #2e2e2e !important;
+  }
+  .lu-bucket > span:first-child {
+    font-size: 14.5px !important;
+    font-weight: 900 !important;
+    font-style: italic;
+    letter-spacing: 0.01em !important;
+    color: #fff !important;
+  }
+  .lu-bucket .lu-count {
+    color: var(--cy) !important;
+    font-size: 12.5px !important;
+  }
+  .lu-bucket::after {
+    content: '';
+    flex: 1;
+    height: 3px;
+    background: repeating-linear-gradient(115deg, #5e5e5e 0 5px, transparent 5px 9px);
+  }
+  .lu-rows {
+    gap: 3px !important;
+  }
+
+  .lu-row {
+    --accent: var(--cy);
+    position: relative;
+    isolation: isolate;
+    min-height: 38px;
+    border: 0 !important;
+    border-radius: 19px !important;
+    background: #000 !important;
+    box-shadow: inset 0 0 0 2px #1e1e1e;
+  }
+  .lu-row:hover {
+    box-shadow: inset 0 0 0 2px #8c8c8c;
+  }
+  .lu-row.lu-tall {
+    padding: 7px 16px 7px 12px !important;
+    border-radius: 23px !important;
+  }
+  .lu-file-row {
+    height: 38px !important;
+    gap: 8px !important;
+    padding: 0 6px 0 10px !important;
+    grid-template-columns: 42px minmax(140px, 1fr) minmax(0, 120px) 76px auto !important;
+  }
+  .lu-row span {
+    font-weight: 700;
+  }
+  /* Selected: the plate is the row's own ::before. Recolouring is done with the tokens, so every
+     word and icon inside the row follows. */
+  .lu-row[data-on] {
+    --text-primary: #111;
+    --text-secondary: #111;
+    --text-muted: #222;
+    --text-brand: #111;
+    --text-accent: #111;
+    --accent: #111;
+    --accent-soft-2: rgba(0, 0, 0, 0.2);
+    color: #111;
+  }
+  .lu-row[data-on]::before {
+    content: '';
+    position: absolute;
+    inset: -1px 4px;
+    z-index: -1;
+    border-radius: 8px;
+    background: var(--y);
+    transform: skewX(-14deg);
+  }
+  .lu-row .lu-where {
+    font-family: var(--font-sans) !important;
+    font-size: 11.5px !important;
+  }
+  @container (max-width: 590px) {
+    .lu-file-row .lu-where {
+      visibility: hidden;
+    }
+    .lu-file-row {
+      grid-template-columns: 42px minmax(140px, 1fr) 0 76px auto !important;
+      column-gap: 6px !important;
+    }
+  }
+  .lu-new {
+    background: none !important;
+    color: var(--y) !important;
+    font: italic 900 12.5px/1 var(--font-sans) !important;
+    letter-spacing: 0 !important;
+    transform: rotate(-5deg);
+  }
+  .lu-new::after {
+    content: '!';
+  }
+  .lu-row[data-on] .lu-new {
+    color: #111 !important;
+  }
+  .lu-row .lu-star {
+    --accent: #fff;
+    padding: 6px 2px !important;
+  }
+  .lu-row[data-on] .lu-star {
+    --accent: #111;
+  }
+  .lu-more {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .lu-more:hover {
+    background: rgba(140, 140, 140, 0.35);
+    color: var(--text-primary);
+  }
+  .lu-rename {
+    /* Selected text inside the box: back to light-on-dark, undoing the yellow row's tokens. */
+    --text-primary: #fff;
+    --accent-soft-2: rgba(255, 255, 0, 0.4);
+    border-color: #000 !important;
+    background: #000 !important;
+    color: #fff !important;
+  }
+  /* While a menu is open the other rows step back. */
+  .lu-scroll[data-menu] .lu-row:not([data-on], [data-me]) {
+    opacity: 0.4;
+  }
+
+  /* File type: a word on a coloured plate */
+  .lu-type,
+  .lu-preview {
+    --t: #bdbdbd;
+  }
+  .lu-type {
+    width: 40px !important;
+    height: 21px !important;
+    border: 0 !important;
+    border-radius: 4px !important;
+    background: var(--t) !important;
+    color: #111 !important;
+    transform: skewX(-14deg);
+  }
+  .lu-type > * {
+    display: none;
+  }
+  .lu-type::after {
+    content: attr(data-word);
+    font: 400 11px/1 'Russo One', 'M PLUS 1', sans-serif;
+  }
+  [data-kind='docs'] {
+    --t: #4db8ff;
+  }
+  [data-kind='sheets'] {
+    --t: #6bff8e;
+  }
+  [data-kind='pdf'] {
+    --t: #ff7a5c;
+  }
+  [data-kind='image'] {
+    --t: #ff8cc0;
+  }
+  [data-kind='slides'] {
+    --t: #ffc27a;
+  }
+  [data-kind='cad'] {
+    --t: #bfa6ff;
+  }
+  .lu-row[data-on] .lu-type {
+    background: #111 !important;
+    color: var(--t) !important;
+  }
+
+  /* ----- Timeline ----- */
+  .lu-timeline .lu-rail {
+    left: 7px !important;
+    width: 6px !important;
+    border-radius: 0 !important;
+    background: #0a0a0a !important;
+    box-shadow: 0 0 0 1.5px #585858;
+  }
+  .lu-node {
+    position: relative;
+    min-width: 24px;
+    width: auto !important;
+    padding: 0 5px;
+    border: 0 !important;
+    border-radius: 4px !important;
+    background: #3a3a3a !important;
+    color: #fff !important;
+    box-shadow: 0 0 0 2px #050505 !important;
+    transform: skewX(-14deg);
+  }
+  .lu-node[data-on] {
+    background: var(--cy) !important;
+    color: #111 !important;
+  }
+
+  /* ----- Detail pane ----- */
+  .lu-detail {
+    width: 320px !important;
+    border-left: 3px solid #3c3c3c !important;
+    background: var(--halftone), #161616 !important;
+  }
+  .lu-detail > div:first-child {
+    border-bottom: 0 !important;
+    padding-bottom: 4px !important;
+  }
+  .lu-filename {
+    font-style: normal !important;
+  }
+  .lu-preview {
+    border: 0 !important;
+    border-radius: 26px 7px 26px 7px !important;
+    background: var(--halftone), #0a0a0a !important;
+    box-shadow: inset 0 0 0 3px #585858;
+  }
+  .lu-preview[data-word] {
+    height: 148px !important;
+  }
+  .lu-preview[data-word] > * {
+    display: none !important;
+  }
+  .lu-preview[data-word]::before {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 23px 4px 23px 4px;
+    background: var(--t);
+    clip-path: polygon(0 0, 38% 0, 24% 100%, 0 100%);
+  }
+  .lu-preview[data-word]::after {
+    content: attr(data-word);
+    position: relative;
+    font: 400 60px/1 'Anton', 'M PLUS 1', sans-serif;
+    letter-spacing: 0.05em;
+    color: #fff;
+    transform: skewX(-12deg);
+    text-shadow:
+      3px 3px 0 #000,
+      -2px -2px 0 #000,
+      2px -2px 0 #000,
+      -2px 2px 0 #000;
+  }
+  .lu-dot {
+    border-color: #161616 !important;
+    border-radius: 3px !important;
+    transform: skewX(-14deg);
+  }
+  div.lu-path {
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: #000 !important;
+    box-shadow: inset 0 0 0 2px #3a3a3a;
+    font-size: 11px !important;
+  }
+
+  /* ----- Buttons: a black pill with a round icon ----- */
+  .lu-btn {
+    --dot: #6a6a6a;
+    --dot-ink: #fff;
+    --d: 26px;
+    min-height: calc(var(--d) + 8px);
+    padding: 0 16px !important;
+    border: 0 !important;
+    border-radius: 99px !important;
+    background:
+      repeating-linear-gradient(115deg, transparent 0 15px, rgba(255, 255, 255, 0.05) 15px 22px), var(--halftone), #0c0c0c !important;
+    box-shadow:
+      inset 0 0 0 2.5px var(--rim),
+      0 0 0 2px #000;
+    color: #fff !important;
+    font-size: 13px !important;
+    font-weight: 900 !important;
+    font-style: italic;
+  }
+  .lu-btn:has(> svg) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start !important;
+    gap: 9px !important;
+    padding: 0 16px 0 4px !important;
+  }
+  .lu-btn > svg {
+    flex: none;
+    width: var(--d);
+    height: var(--d);
+    padding: calc(var(--d) * 0.24);
+    border-radius: 50%;
+    background: var(--dot);
+    color: var(--dot-ink);
+    box-shadow: 0 0 0 2px #000;
+  }
+  .lu-btn:hover:not(:disabled) {
+    box-shadow:
+      inset 0 0 0 2.5px #b4b4b4,
+      0 0 0 2px #000;
+  }
+  .lu-btn[data-size='sm'] {
+    --d: 22px;
+    font-size: 12px !important;
+  }
+  .lu-btn[data-size='lg'] {
+    --d: 32px;
+    font-size: 14px !important;
+  }
+  .lu-btn[data-variant='primary'] {
+    --dot: var(--y);
+    --dot-ink: #111;
+  }
+  .lu-btn.lu-danger {
+    --dot: #f0340f;
+    box-shadow:
+      inset 0 0 0 2.5px #a3290f,
+      0 0 0 2px #000;
+  }
+  .lu-btn.lu-danger:hover {
+    box-shadow:
+      inset 0 0 0 2.5px #ff6a45,
+      0 0 0 2px #000;
+  }
+
+  /* ----- Cards, drives, figures ----- */
+  .lu-card {
+    border: 0 !important;
+    border-radius: 20px !important;
+    background: #2e2e2e !important;
+    box-shadow:
+      inset 0 0 0 3px #585858,
+      0 0 0 2px #000 !important;
+    padding: 14px 18px !important;
+  }
+  .lu-card h2 {
+    font-size: 15px !important;
+  }
+  .lu-stat {
+    border: 0 !important;
+    border-radius: 18px !important;
+    background: #000 !important;
+    box-shadow: inset 0 0 0 2px #444;
+    padding: 8px 16px !important;
+  }
+  .lu-stat > div:last-child {
+    font-family: var(--font-mono) !important;
+    color: var(--cy) !important;
+  }
+  .lu-stat > div:first-child {
+    font-size: 11px !important;
+    color: var(--text-secondary) !important;
+  }
+
+  .lu-drive {
+    border: 0 !important;
+    border-radius: 30px 7px 30px 7px !important;
+    background: var(--halftone), #1a1a1a !important;
+    box-shadow:
+      inset 0 0 0 3px #585858,
+      0 0 0 2px #000 !important;
+    padding: 14px 16px !important;
+  }
+  .lu-drive:hover {
+    box-shadow:
+      inset 0 0 0 3px #b4b4b4,
+      0 0 0 2px #000 !important;
+  }
+  .lu-drive[data-on] {
+    box-shadow:
+      inset 0 0 0 3px var(--y),
+      0 0 0 2px #000 !important;
+  }
+  .lu-drive-edge {
+    display: none;
+  }
+  .lu-drive-letter {
+    border-radius: 4px !important;
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 13px !important;
+    transform: skewX(-14deg);
+  }
+
+  .lu-bar {
+    border-radius: 3px !important;
+    background: #0a0a0a !important;
+    box-shadow: 0 0 0 2px var(--rim) !important;
+    transform: skewX(-18deg);
+    margin-inline: 4px;
+  }
+  .lu-bar > div {
+    border-radius: 0 !important;
+  }
+  .lu-usage-row .lu-bar {
+    height: 8px !important;
+    box-shadow: 0 0 0 1.5px #585858 !important;
+  }
+  .lu-usage-row .lu-bar > div {
+    background: var(--cy) !important;
+  }
+  .lu-meter .lu-bar {
+    height: 8px !important;
+  }
+  /* One green-to-red scale across the whole drive; the fill uncovers it up to today's use. */
+  .lu-meter .lu-bar > div {
+    background: linear-gradient(90deg, #00ff55, #9fff37 35%, #fdff00 62%, #ff9a1e 84%, #ff4a2e) 0 0 /
+      calc(10000% / max(var(--share), 1)) 100% !important;
+  }
+  .lu-usage-row {
+    border-radius: 14px !important;
+    padding: 6px 10px !important;
+  }
+  .lu-usage-row[data-click]:hover {
+    background: #000 !important;
+    box-shadow: inset 0 0 0 2px #8c8c8c;
+  }
+
+  /* ----- Calendar ----- */
+  .lu-cell {
+    border: 0 !important;
+    border-radius: 16px 5px 16px 5px !important;
+    padding: 6px 10px !important;
+  }
+  .lu-cell > span:last-child:not(:first-child) {
+    align-self: flex-end;
+    font-size: 13px !important;
+  }
+  .lu-cell:hover {
+    box-shadow: inset 0 0 0 2px #b4b4b4;
+  }
+  .lu-cell[data-today] {
+    box-shadow: inset 0 0 0 2.5px #fff;
+  }
+  .lu-cell[data-on] {
+    background: var(--y) !important;
+    color: #111 !important;
+    box-shadow: none;
+  }
+  .lu-month h2 {
+    white-space: nowrap;
+  }
+  .lu-month > * {
+    flex: none;
+  }
+
+  /* ----- Starred ----- */
+  .lu-rowbox {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    overflow: visible !important;
+  }
+
+  /* ----- Settings ----- */
+  .lu-settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 12px;
+  }
+  .lu-settings-nav .lu-nav-item {
+    height: 38px !important;
+    padding: 0 14px !important;
+  }
+  .lu-setrow {
+    align-items: center !important;
+    padding: 12px 14px 12px 22px !important;
+    border: 0 !important;
+    border-radius: 24px !important;
+    background: linear-gradient(90deg, #585858, #3c3c3c) !important;
+    box-shadow: 0 0 0 2px #000;
+  }
+  .lu-setrow b,
+  .lu-setrow > span:first-child > span:first-child {
+    display: block;
+    font-size: 14px !important;
+    font-weight: 900 !important;
+  }
+  .lu-setrow small,
+  .lu-setrow > span:first-child > span:last-child {
+    display: block;
+    font-size: 12px !important;
+    line-height: 1.6;
+    color: #e6e6e6 !important;
+  }
+  .lu-switch {
+    width: 58px !important;
+    height: 30px !important;
+    padding: 3px !important;
+    border-radius: 15px !important;
+    background: #111 !important;
+    box-shadow: 0 0 0 2px #000;
+    margin: 0 !important;
+  }
+  .lu-switch[aria-checked='true'] {
+    background: var(--y) !important;
+  }
+  .lu-switch > span {
+    width: 24px !important;
+    height: 24px !important;
+    background: radial-gradient(circle at 34% 28%, #fff, #b9b9b9 45%, #6e6e6e) !important;
+    box-shadow: 0 0 0 2px #000;
+  }
+  .lu-switch[aria-checked='true'] > span {
+    transform: translateX(28px) !important;
+  }
+  .lu-theme {
+    border: 0 !important;
+    border-radius: 18px 5px 18px 5px !important;
+    background: #000 !important;
+    box-shadow: inset 0 0 0 2px #4a4a4a !important;
+  }
+  .lu-theme:hover {
+    box-shadow: inset 0 0 0 2px #b4b4b4 !important;
+  }
+  .lu-theme[data-on] {
+    box-shadow: inset 0 0 0 3px var(--y) !important;
+  }
+
+  /* ----- Layers ----- */
+  .lu-dialog {
+    border: 0 !important;
+    border-radius: 30px 8px 30px 8px !important;
+    background: var(--halftone), #1e1e1e !important;
+    box-shadow:
+      inset 0 0 0 3px #6a6a6a,
+      0 0 0 3px #000,
+      0 24px 60px #000 !important;
+  }
+  .lu-dialog:not(.lu-quick) {
+    position: relative;
+    overflow: hidden;
+    padding: 30px 26px 22px !important;
+  }
+  .lu-dialog:not(.lu-quick)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 12px;
+    background: repeating-linear-gradient(118deg, #f0340f 0 12px, #0a0a0a 12px 24px);
+  }
+  .lu-dialog .lu-heading {
+    font-size: 18px !important;
+  }
+  .lu-dialog-icon {
+    background: #f0340f !important;
+  }
+  .lu-dialog-icon svg {
+    stroke: #fff;
+  }
+  /* Two black shutters instead of a plain shade */
+  .lu-doors {
+    background: none !important;
+    animation: none !important;
+    overflow: hidden;
+  }
+  .lu-doors::before,
+  .lu-doors::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: -1;
+    background: rgba(0, 0, 0, 0.76);
+    transform: skewX(-10deg);
+  }
+  .lu-doors::before {
+    left: -12%;
+    right: 50%;
+  }
+  .lu-doors::after {
+    left: 50%;
+    right: -12%;
+  }
+
+  .lu-quick-field {
+    margin: 14px 14px 4px;
+    height: 46px;
+    border: 0 !important;
+    border-radius: 23px;
+    background: #000;
+    box-shadow: inset 0 0 0 2.5px var(--y);
+  }
+  .lu-quick-field input {
+    font-weight: 700;
+  }
+  .lu-quick > .lu-rows {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 14px !important;
+  }
+  .lu-quick > .lu-rows > * {
+    flex: none;
+  }
+  .lu-quick .lu-row[data-on] mark {
+    text-decoration: underline 2px;
+  }
+
+  .lu-menu {
+    min-width: 216px !important;
+    padding: 8px !important;
+    border: 0 !important;
+    border-radius: 24px 7px 24px 7px !important;
+    background: #2a2a2a !important;
+    box-shadow:
+      0 0 0 2.5px #0a0a0a,
+      0 0 0 4.5px var(--rim),
+      0 16px 30px rgba(0, 0, 0, 0.8) !important;
+    max-width: 340px;
+  }
+  .lu-menu-item {
+    position: relative;
+    isolation: isolate;
+    min-height: 34px;
+    background: none !important;
+    font-size: 13px !important;
+    font-weight: 700;
+  }
+  .lu-menu-item::before {
+    content: '';
+    position: absolute;
+    inset: 1px 4px;
+    z-index: -1;
+    border-radius: 6px;
+    background: var(--y);
+    transform: skewX(-14deg) scaleX(0);
+    transform-origin: 0 50%;
+  }
+  .lu-menu-item:is(:hover, :focus-visible) {
+    color: #111 !important;
+  }
+  .lu-menu-item:is(:hover, :focus-visible) svg {
+    color: #111 !important;
+  }
+  .lu-menu-item:is(:hover, :focus-visible)::before {
+    transform: skewX(-14deg);
+  }
+  .lu-menu-item[data-danger]:is(:hover, :focus-visible)::before {
+    background: var(--danger);
+  }
+
+  .lu-bulk {
+    padding: 6px 8px 6px 18px !important;
+    border: 0 !important;
+    border-radius: 24px !important;
+    background: #000 !important;
+    box-shadow:
+      0 0 0 3px var(--rim),
+      0 12px 30px #000 !important;
+    white-space: nowrap;
+  }
+
+  .lu-banner {
+    border-top: 0 !important;
+    background: repeating-linear-gradient(118deg, #1c4a4c 0 16px, #173e40 16px 32px) !important;
+    font-size: 12.5px !important;
+    font-weight: 700;
+  }
+
+  .lu-empty {
+    background: none !important;
+  }
+  .lu-empty > svg {
+    display: none;
+  }
+  .lu-empty::before {
+    content: attr(data-word);
+    font: 400 58px/1 'Anton', 'M PLUS 1', sans-serif;
+    letter-spacing: 0.06em;
+    color: transparent;
+    -webkit-text-stroke: 2px #8a8a8a;
+    transform: skewX(-12deg);
+  }
+
+  .lu-status {
+    border-top: 0 !important;
+    font-family: var(--font-sans) !important;
+    color: var(--text-secondary) !important;
+  }
+  .lu-scanbar,
+  .lu-stripes {
+    display: block;
+    flex: none;
+    width: 110px;
+    height: 11px;
+    margin-left: 10px;
+    border-radius: 3px;
+    transform: skewX(-18deg);
+    box-shadow: 0 0 0 2px #000;
+    background: repeating-linear-gradient(118deg, var(--y) 0 10px, #1a1a1a 10px 20px) 0 0 / 22.65px 100%;
+  }
+  .lu-stripes {
+    margin-left: 0;
+  }
+  .lu-scanbar {
+    background-image: repeating-linear-gradient(118deg, #00e84a 0 10px, #06400f 10px 20px);
+    opacity: 0;
+    animation: lu-late 0.1s 0.5s forwards;
+  }
+
+  /* ----- Notes at the bottom ----- */
+  .lu-toasts {
+    position: absolute;
+    z-index: 90;
+    left: 50%;
+    bottom: 44px;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: 92%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .lu-main:has(.lu-bulk) .lu-toasts {
+    bottom: 104px;
+  }
+  .lu-toast {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 100%;
+    padding: 9px 24px 12px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--y);
+    color: #111;
+    font-size: 13.5px;
+    font-weight: 900;
+    box-shadow:
+      0 0 0 3px #0a0a0a,
+      0 10px 24px #000;
+    transform: skewX(-8deg);
+    pointer-events: auto;
+  }
+  .lu-toast > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lu-toast > i {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 4px;
+    background: #111;
+    transform-origin: 0 50%;
+  }
+  .lu-toast > button {
+    flex: none;
+    min-height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 5px;
+    background: #111;
+    color: var(--y);
+    font-size: 12.5px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+
+  /* ----- Round launcher ----- */
+  .lu-launcher {
+    position: fixed;
+    inset: 0;
+    z-index: 260;
+    background: rgba(0, 0, 0, 0.6);
+    user-select: none;
+  }
+  .lu-launcher svg:not(.lucide) {
+    position: absolute;
+    left: -172px;
+    top: -172px;
+    width: 344px;
+    height: 344px;
+    overflow: visible;
+  }
+  .lu-launcher svg:not(.lucide) path {
+    fill: #1c1c1c;
+    stroke: #5e5e5e;
+    stroke-width: 3;
+  }
+  .lu-launcher svg:not(.lucide) path[data-here] {
+    fill: #3c3c00;
+  }
+  .lu-launcher svg:not(.lucide) path[data-on] {
+    fill: var(--y);
+    stroke: #000;
+  }
+  .lu-launcher svg:not(.lucide) circle {
+    fill: #0a0a0a;
+    stroke: #5e5e5e;
+    stroke-width: 4;
+  }
+  .lu-launcher button {
+    position: absolute;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 2px;
+    width: 80px;
+    height: 64px;
+    margin: -32px 0 0 -40px;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 900;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .lu-launcher button[data-on] {
+    color: #111;
+  }
+  .lu-launcher p {
+    position: absolute;
+    left: -60px;
+    top: -22px;
+    display: grid;
+    place-items: center;
+    width: 120px;
+    height: 44px;
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 900;
+    font-style: italic;
+  }
+
+  /* ----- Screen change (すべて only) ----- */
+  .lu-cut {
+    position: absolute;
+    inset: 0;
+    z-index: 95;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .lu-cut > div:first-child {
+    position: absolute;
+    inset: 0;
+  }
+  .lu-cut-band {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    transform: translateX(102%);
+  }
+  .lu-cut-band > i {
+    flex: 0 0 112%;
+    clip-path: polygon(8% 0, 100% 0, 92% 50%, 100% 100%, 8% 100%, 0 50%);
+  }
+  .lu-cut-band > i + i {
+    margin-left: -9.6%;
+  }
+  .lu-cut-name {
+    position: absolute;
+    inset: 50% 0 auto;
+    display: grid;
+    place-items: center;
+    height: 38px;
+    margin-top: -19px;
+    background: #0a0a0a;
+    font-size: 18px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 0.5em;
+    clip-path: inset(0 0 0 100%);
+  }
+
+  /* ----- Short movements ----- */
+  &:not([data-motion='off']) {
+    .lu-scroll:not([data-multi]) .lu-row[data-on]::before,
+    .lu-quick .lu-row[data-on]::before {
+      animation: lu-wipe 0.16s var(--pop);
+    }
+    .lu-row[data-arrived] {
+      animation:
+        lu-arrive 0.3s var(--pop),
+        lu-glow 0.9s;
+    }
+    .lu-row {
+      transition: opacity 0.12s;
+    }
+    .lu-menu {
+      animation: lu-pop 0.13s var(--pop);
+    }
+    .lu-menu-item::before {
+      transition: transform 0.1s var(--pop);
+    }
+    .lu-dialog:not(.lu-quick) {
+      animation: lu-dialog-in 0.24s var(--pop);
+    }
+    .lu-quick {
+      animation: lu-unroll 0.18s var(--pop);
+    }
+    .lu-detail {
+      animation: lu-from-right 0.2s var(--pop);
+    }
+    .lu-preview[data-word]::before {
+      animation: lu-belt 0.26s var(--pop);
+    }
+    .lu-toast {
+      animation: lu-toast-in 0.2s var(--pop);
+    }
+    .lu-bulk {
+      animation: lu-bulk-in 0.2s var(--pop) !important;
+    }
+    .lu-banner {
+      animation: lu-banner-in 0.24s var(--pop);
+    }
+    :is(.lu-scanbar, .lu-stripes) {
+      animation: lu-stripes 0.9s linear infinite;
+    }
+    .lu-scanbar {
+      animation:
+        lu-late 0.1s 0.5s forwards,
+        lu-stripes 0.9s linear infinite;
+    }
+  }
+  &[data-motion='full'] {
+    .lu-row[data-arrived] .lu-new {
+      animation: lu-slam 0.3s var(--pop);
+    }
+    .lu-doors::before {
+      animation: lu-door-left 0.22s var(--pop);
+    }
+    .lu-doors::after {
+      animation: lu-door-right 0.22s var(--pop);
+    }
+  }
+}
+
+/* The title makes way for the tabs, search box and buttons in a narrower window. */
+@media (max-width: 1240px) {
+  :root[data-theme='midnight'] .lu-toolbar-title {
+    display: none !important;
+  }
+}
+@media (max-width: 1160px) {
+  :root[data-theme='midnight'] {
+    .lu-month > span {
+      display: none;
+    }
+    .lu-stat {
+      padding: 8px 12px !important;
+    }
+    .lu-stat > div {
+      white-space: nowrap;
+    }
+  }
+}
+
+@keyframes lu-drift {
+  to {
+    transform: translateX(-400px);
+  }
+}
+@keyframes lu-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes lu-arrive {
+  from {
+    translate: 0 -46px;
+    opacity: 0;
+  }
+  70% {
+    translate: 0 4px;
+    opacity: 1;
+  }
+}
+@keyframes lu-glow {
+  0%,
+  30% {
+    box-shadow:
+      inset 0 0 0 2px var(--y),
+      inset 0 0 0 99px rgba(255, 255, 0, 0.35);
+  }
+}
+@keyframes lu-pop {
+  from {
+    scale: 0.7;
+    opacity: 0;
+  }
+}
+@keyframes lu-dialog-in {
+  from {
+    transform: translateX(-60px) skewX(-6deg);
+    opacity: 0;
+  }
+}
+@keyframes lu-unroll {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-14px);
+  }
+  to {
+    clip-path: inset(0 0 -40px 0);
+  }
+}
+@keyframes lu-from-right {
+  from {
+    transform: translateX(60px);
+    opacity: 0;
+  }
+}
+@keyframes lu-belt {
+  from {
+    transform: translateY(-105%);
+  }
+  70% {
+    transform: translateY(6%);
+  }
+}
+@keyframes lu-toast-in {
+  from {
+    transform: skewX(-8deg) translateY(30px);
+    opacity: 0;
+  }
+  70% {
+    transform: skewX(-8deg) translateY(-4px);
+    opacity: 1;
+  }
+}
+@keyframes lu-bulk-in {
+  from {
+    translate: 0 70px;
+  }
+}
+@keyframes lu-banner-in {
+  from {
+    clip-path: inset(100% 0 0 0);
+    transform: translateY(40px);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes lu-late {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes lu-stripes {
+  to {
+    background-position: 22.65px 0;
+  }
+}
+@keyframes lu-slam {
+  from {
+    transform: scale(2.6) rotate(9deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.92) rotate(-5deg);
+    opacity: 1;
+  }
+  78% {
+    transform: scale(1.06) rotate(-5deg);
+  }
+}
+@keyframes lu-door-left {
+  from {
+    transform: translateX(-100%) skewX(-10deg);
+  }
+}
+@keyframes lu-door-right {
+  from {
+    transform: translateX(100%) skewX(-10deg);
+  }
+}

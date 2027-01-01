@@ -14,6 +14,8 @@ import type {
   ViewMode,
 } from './types';
 import { applyTheme, loadSavedTheme, type ThemeName } from './theme/tokens';
+import { swapTheme } from './lib/sandstorm';
+import { toast } from './lib/toast';
 import { matchesType } from './lib/fileType';
 import { toDateKey } from './lib/format';
 import { dateRangeStart, groupByTime, periodFilterStart } from './lib/grouping';
@@ -233,7 +235,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     applyTheme(theme);
   }, [theme]);
 
-  const setTheme = (t: ThemeName) => setThemeState(t);
+  const setTheme = (t: ThemeName) => void swapTheme(theme, t, () => setThemeState(t));
 
   const setViewMode = (v: ViewMode) => {
     setViewModeState(v);
@@ -412,6 +414,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const toggleStar = (path: string) => {
+    if (starred.has(path)) toast('スターを外しました', () => starMany([path], true));
     setStarred((prev) => {
       const next = new Set(prev);
       if (next.has(path)) next.delete(path);
@@ -457,6 +460,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (removed.length === 0) return;
     const removedSet = new Set(removed);
+    toast(removed.length > 1 ? `${removed.length} 件をゴミ箱に移動しました` : 'ゴミ箱に移動しました');
     setAllFiles((prev) => prev.filter((f) => !removedSet.has(f.path)));
     setStarred((prev) => {
       if (![...removedSet].some((p) => prev.has(p))) return prev;
